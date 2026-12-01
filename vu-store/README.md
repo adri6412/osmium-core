@@ -38,6 +38,7 @@ pixels):
 | `golden` | VU Golden: under quadranti, over frame | 700,775 / 280..1180 | 34.1,949.77 | 736.58,1229.77 · 2103.58,1231.77 | -34.1,34.3 |
 | `aluminium` | VU Aluminium Style: under quadrante fix, over frame; v2 lancette | 750,830 / 230..1020 | 38.5,1041.91 | 796.59,1271.91 · 2024.46,1275.09 | -34.6,33.0 |
 | `glossy` | VU Glossy: under quadrante, over frame | 650,936 / 347..1170 | 143.0,761.5 | 793.0,1108.5 · 2014.0,1108.5 | -44.15,43.4 |
+| `glossy-db` | VU Glossy dBMeter: under quadrante, over frame | 650,936 / 347..1170 | 139.4,761.5 | 789.4,1108.5 · 2010.4,1108.5 | -40.5,42.5 |
 | `titanium` | VU Titanium New2: under back, over front (2850x1460, v6) | 722,782 / 229..1190 | 30.1,952.7 | 737.4,1181.7 · 2081.4,1181.7 | -33.24,34.87 |
 | `blue-neon` | VU Blue Meta 2: under Back, over Top-2 (2897x1503, v2) | 700,730 / 307..1209 | 14.5,1018.8 | 705.6,1325.8 · 2170.1,1325.7 | -31.40,33.57 |
 
@@ -52,6 +53,12 @@ Glossy and Titanium draw the needle, its collar and its coil in one "lancette"
 layer, and the whole moving part turns together, like every other meter here:
 plain `needle` with no `--cut`, cut wide enough to take the coil in (286
 columns for Glossy, 279 for Titanium), and the frame is the only `--over`.
+
+`glossy-db` reuses the Glossy chassis (same lancette/coil art, same 2850x1503
+canvas and coil axis at y 1108.5) with a different dial face: a blue "dB LEVEL
+METER / DIGITAL HEADROOM" scale reading -50..0. Built like Glossy — same cut
+and coil pivot — with the angles aimed from the coil at the -50 and 0 ticks
+(the needle reaches each end tick exactly; in-between ticks are within a hair).
 
 Both turn on the coil's own axis, so the coil turns on the spot in its housing
 and the needle always comes out of it. That is not what `measure` prints:
