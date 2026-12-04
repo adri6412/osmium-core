@@ -51,15 +51,30 @@ Item {
     // e col minuto di inattivita' (idleMs 60 s) l'orologio saliva sopra la radio
     // (#139B). `remote`/`url`/`power` vengono da metaChanged, indipendenti dal
     // flag playing. L'orologio alzato a mano non e' toccato.
+    //
+    // Ma `remote`/`url`/`power` restano impostati anche DOPO aver fermato la
+    // radio (non arriva un metaChanged che li azzeri), quindi da soli lasciavano
+    // `liveStream` vero per sempre: una volta ascoltata una radio, l'orologio
+    // automatico non saliva mai piu' finche' la sorgente remota non veniva
+    // cambiata (#162). La finestra di grazia che lo delimita NON sta qui: un
+    // binding che leggesse Sys.now() non si rivaluterebbe allo scorrere del
+    // tempo (il tempo non e' una property reattiva), resterebbe al valore in
+    // cache. Sta nel Timer sotto, che Sys.now() lo rilegge fresco a ogni tick:
+    // `liveStream` e' solo "sorgente remota presente", la grazia la applica lui.
+    property int liveGraceMs: 120000
     readonly property bool liveStream: Player.power && Player.remote && Player.url !== ""
     // un minuto di inattivita' senza riproduzione locale; se la musica riparte
     // da fuori si toglie da solo (tranne quello alzato a mano)
     Timer {
         interval: 5000; repeat: true; running: true
         onTriggered: {
+            // sorgente remota viva = presente E (suona ora, o ha smesso da meno
+            // di liveGraceMs): Sys.now() riletto qui a ogni tick, non in un
+            // binding (#162). Copre il ribuffer di #139B, scade quando e' ferma.
+            var live = root.liveStream && (Player.playing || Sys.now() - root.silentSince < root.liveGraceMs)
             if (!root.active) {
-                if (!Player.playing && !root.liveStream && Sys.now() - Math.max(root.lastInput, root.silentSince) >= root.idleMs && !root.blocked) root.show(false)
-            } else if (!root.manual && (Player.playing || root.liveStream)) root.hide()
+                if (!Player.playing && !live && Sys.now() - Math.max(root.lastInput, root.silentSince) >= root.idleMs && !root.blocked) root.show(false)
+            } else if (!root.manual && (Player.playing || live)) root.hide()
         }
     }
     // sfondo che si sposta: gli stessi 5 sfasamenti del JSX
