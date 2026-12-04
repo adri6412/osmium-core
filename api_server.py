@@ -309,23 +309,48 @@ def _quiesce_audio_before_power_action():
 
 # Funzione per riavviare il dispositivo
 def reboot_device():
-    try:
-        _quiesce_audio_before_power_action()
-        subprocess.Popen("sudo reboot", shell=True)
-        return "Device rebooting"
-    except Exception:
-        log.exception("reboot_device failed")
-        return "Failed to reboot device"
+    _quiesce_audio_before_power_action()
+    return _run_power_action('reboot', "Device rebooting", "Failed to reboot device")
 
 # Funzione per spegnere il dispositivo
 def shutdown_device():
+    _quiesce_audio_before_power_action()
+    return _run_power_action('poweroff', "Device shutting down", "Failed to shutdown device")
+
+
+def _run_power_action(action, ok_msg, fail_msg):
+    """Trigger a systemd power action and SURFACE a failure instead of hiding it.
+
+    The old code fired `subprocess.Popen("sudo shutdown now")` and returned the
+    success string unconditionally: it never waited and never looked at the exit
+    code, so a shutdown that was refused or never happened (reported on a Lenovo
+    M720 Tiny — Settings -> Shutdown stopped the audio but the box stayed powered
+    on, #147) looked identical to success in the UI.
+
+    `systemctl poweroff|reboot` queues the transition and returns promptly, so
+    run it synchronously and check the return code. A box that is actually going
+    down kills this call or makes it block, so TimeoutExpired is the success
+    path, not an error; a non-zero return is logged with its real stderr and
+    reported honestly. We go through systemd (not `poweroff -f`) so the shutdown
+    ExecStop hooks — among them the playback-state capture (#147B) — still run.
+
+    This cannot force a box whose firmware/ACPI refuses to cut power after
+    systemd has reached poweroff.target: that is a hardware-level failure no
+    software path here can fix, and the journal is what tells the two apart."""
     try:
-        _quiesce_audio_before_power_action()
-        subprocess.Popen("sudo shutdown now", shell=True)
-        return "Device shutting down"
+        cp = subprocess.run(['sudo', 'systemctl', action],
+                            capture_output=True, text=True, timeout=10)
+    except subprocess.TimeoutExpired:
+        log.info("power action %s: systemctl did not return, the box is going down", action)
+        return ok_msg
     except Exception:
-        log.exception("shutdown_device failed")
-        return "Failed to shutdown device"
+        log.exception("power action %s failed to launch", action)
+        return fail_msg
+    if cp.returncode == 0:
+        return ok_msg
+    log.error("systemctl %s failed (rc=%s): %s", action, cp.returncode,
+              (cp.stderr or cp.stdout or "").strip())
+    return fail_msg
 
 # Funzione per chiudere tutti i processi di Chromium e rilanciare /app/app_launcher.py
 def close_all_apps_and_restart():
