@@ -114,10 +114,19 @@
     try { ({ index, data } = await packReady); }
     catch (e) { fail(lang === 'it' ? 'Non riesco a caricare l’interfaccia.' : 'Could not load the interface.'); return; }
     try { skins = await skinsReady; } catch (e) { skins = []; }
-    // the kiosk is drawn for a 720p screen: never render more than 1080p worth
+    // the kiosk is drawn for a 720p screen: never render more than 1080p worth.
+    // The cap is derived from the PHYSICAL screen (screen.width/height), not the
+    // live window (innerWidth/innerHeight): a getter that recomputed on every
+    // read changed value mid-resize, so toggling fullscreen/F11 or resizing the
+    // window handed Qt's WASM canvas a DPR that no longer matched its cached one
+    // and the Now Playing view froze on a stale frame (#163). screen.* does not
+    // change on resize, so the reported DPR is now constant and stable.
     const realDpr = window.devicePixelRatio || 1;
+    const scrW = (window.screen && window.screen.width) || window.innerWidth || 1920;
+    const scrH = (window.screen && window.screen.height) || window.innerHeight || 1080;
+    const dprCap = Math.max(1, Math.min(realDpr, Math.sqrt((1920 * 1080) / (scrW * scrH))));
     Object.defineProperty(window, 'devicePixelRatio', { configurable: true,
-      get: () => Math.max(1, Math.min(realDpr, Math.sqrt((1920 * 1080) / (innerWidth * innerHeight)))) });
+      get: () => dprCap });
     try {
       await qtLoad({
         preRun: [(m) => {
