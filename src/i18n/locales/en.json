@@ -434,7 +434,7 @@
     "selectPlayer": "Player to control",
     "thisDevice": "this device",
     "controlling": "Controlling {{name}}",
-    "keepPlaying": "Keep playing here",
+    "keepPlaying": "Move playback to device",
     "moveRefused": "Couldn't move the music",
     "moved": "Music moved to {name}",
     "noOtherPlayers": "No other player on this Lyrion",
