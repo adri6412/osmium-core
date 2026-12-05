@@ -270,10 +270,61 @@ Item {
                 labels.push(list[i].isOwn ? list[i].name + " · " + Tr.t("player.thisDevice") : list[i].name)
                 if (list[i].id === Player.playerId) cur = i
             }
-            dialogs.pick(Tr.t("player.selectPlayer"), labels, cur, function(i) {
-                if (i >= 0 && i < list.length) Player.selectPlayer(list[i].isOwn ? "" : list[i].id, list[i].name)
-            })
+            // The lead toggle "keep playing" (off by default) turns the pick
+            // from "drive this player instead" into "move the music here", the
+            // way the phone app does it. Picking the player already driven does
+            // nothing to move — it just stays driving it.
+            dialogs.pick(Tr.t("player.selectPlayer"), labels, cur, function(i, moveMusic) {
+                if (i < 0 || i >= list.length) return
+                var dst = list[i]
+                if (moveMusic && dst.id !== Player.playerId) moveMusicTo(dst)
+                else Player.selectPlayer(dst.isOwn ? "" : dst.id, dst.name)
+            }, Tr.t("player.keepPlaying"), false)
         })
+    }
+
+    // Move the music from the player we drive to `dst`, the same way the phone
+    // app does (SqueezeService.moveCurrentPlaylist): the destination joins the
+    // source's sync group — same track, same position, a pause stays a pause —
+    // then the source leaves the group. dst = { id, name, isOwn, power }.
+    // 🚨 A destination that is off (power 0) must be powered on and given a
+    // moment first: syncing to a powered-off player stops the music everywhere.
+    function moveMusicTo(dst) {
+        var src = Player.playerId
+        // one LMS jsonrpc command; cb gets the result object, or null on failure
+        function lms(pid, params, cb) {
+            Api.post(Api.lmsBase + "/jsonrpc.js",
+                { id: 1, method: "slim.request", params: [pid, params] },
+                function(ok, d) { if (cb) cb(ok && d && d.result !== undefined ? d.result : null) }, 10000)
+        }
+        function later(ms, fn) {
+            var t = Qt.createQmlObject("import QtQuick; Timer {}", app)
+            t.interval = ms
+            t.triggered.connect(function() { fn(); t.destroy() })
+            t.start()
+        }
+        function go() {
+            // Remote streams (podcasts, radio) can restart from zero when the
+            // group forms, so note where the source was and seek the
+            // destination back there afterwards. Local tracks keep their
+            // position on their own, so leave those alone.
+            lms(src, ["status", "-", "1"], function(st) {
+                var remote = !!(st && st.remote && Number(st.remote) !== 0)
+                var pos = st && st.time !== undefined ? Number(st.time) : 0
+                lms(src, ["sync", dst.id], function(r) {          // destination joins the source
+                    if (r === null) { toast.show(Tr.t("player.moveRefused")); return }
+                    later(1500, function() {
+                        lms(src, ["sync", "-"], function() {      // source leaves the group
+                            Player.selectPlayer(dst.isOwn ? "" : dst.id, dst.name)
+                            if (remote && pos > 0) later(300, function() { lms(dst.id, ["time", pos]) })
+                            toast.show(Tr.tf("player.moved", "name", dst.name))
+                        })
+                    })
+                })
+            })
+        }
+        if (!dst.power) lms(dst.id, ["power", "1"], function() { later(800, go) })  // off: power it on first
+        else go()
     }
 
     // The guided tour (Tutorial.qml): once, when the screen is free for the

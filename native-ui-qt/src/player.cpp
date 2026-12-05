@@ -285,6 +285,10 @@ void Player::players(const QJSValue &cb) {
             e["id"] = pid; e["name"] = m.value("name").toString();
             e["isOwn"] = !m_ownId.isEmpty() ? pid == m_ownId : m.value("name").toString() == m_localName;
             e["connected"] = m.value("connected").toInt() != 0;
+            // power state of each player: the on-screen "move the music here"
+            // needs it — a destination that is off (power 0) must be powered on
+            // before sync/unsync, or the whole group stops.
+            e["power"] = m.value("power").toInt() != 0;
             out << e;
         }
         callJs(f, {ok, QVariant(out)});

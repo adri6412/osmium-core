@@ -21,7 +21,12 @@ Item {
     property Item pickFirst: null
     // 🚨 In the restart / shut down menu it starts on Cancel: the remote's
     // power key opens it, and one OK too many must not switch the box off.
-    readonly property Item navFirst: kind === 2 ? pickFirst : kind === 7 ? pwcTap : null
+    // A pick with a lead toggle (e.g. "keep playing") starts the spotlight on
+    // the toggle, like the checkbox at the top of the phone app's player list —
+    // one press down enters the list. Without a toggle it starts on the chosen
+    // entry as before. Every row and the toggle are ordinary Taps, so the
+    // remote reaches each of them with the arrows.
+    readonly property Item navFirst: kind === 2 ? (pickToggleText !== "" ? tgTap : pickFirst) : kind === 7 ? pwcTap : null
     anchors.fill: parent
 
     property string title: ""
@@ -32,6 +37,11 @@ Item {
     property var cb: null
     property var items: []
     property int current: -1
+    // optional lead toggle for a pick list, shown as a row above the choices
+    // (e.g. "keep playing" when moving the music to another player). Set only
+    // via pick()'s extra arguments; the pick callback receives its state.
+    property string pickToggleText: ""
+    property bool pickToggle: false
     // wifi
     property var networks: []       // [{ssid, security, signal, band}]
     property var dualSsids: ({})    // nome -> true quando la rete e' su piu' bande
@@ -78,8 +88,9 @@ Item {
     function confirm(text, ok, dang, f) { openCommon(1); body = text || ""; okLabel = ok || Tr.t("common.confirm"); danger = !!dang; cb = f }
     // a plain message with a single dismiss button (no Cancel), reusing kind 1
     function notice(text, ok, f) { openCommon(1); body = text || ""; okLabel = ok || Tr.t("common.done"); danger = false; noticeOnly = true; cb = f }
-    function pick(t, list, cur, f) {
+    function pick(t, list, cur, f, toggleText, toggleOn) {
         openCommon(2); title = t || ""; items = list || []; current = cur; cb = f; pickFirst = null
+        pickToggleText = toggleText || ""; pickToggle = !!toggleOn
         // porta la voce corrente sotto gli occhi, come fa la select di Chromium
         // con 487 fusi orari in elenco
         Qt.callLater(function() {
@@ -159,7 +170,7 @@ Item {
     Timer { interval: 30; repeat: true; running: root.closing; onTriggered: if (root.fade === 0) { root.kind = 0; root.closing = false } }
 
     function finishOk(ok) { var f = cb; close(); if (f) f(ok) }
-    function finishPick(i) { var f = cb; close(); if (f) f(i) }
+    function finishPick(i) { var f = cb; var tg = pickToggle; close(); if (f) f(i, tg) }
     function finishWifi(ok) { var f = cb; var s = ssid, p = pass, b = band; close(); if (f) f(ok ? s : null, ok ? p : null, ok ? b : "") }
     function finishLogin(ok) { var f = cb; var u = luser.trim(), p = lpass; close(); if (f) f(ok ? u : null, ok ? p : null) }
     function finishPower(act) { var f = cb; close(); if (f) f(act) }
@@ -250,6 +261,18 @@ Item {
                 width: parent.width
                 Text { text: root.title; color: Theme.white; font.family: Theme.font; font.pixelSize: 18; font.bold: true; height: 28; verticalAlignment: Text.AlignVCenter }
                 Item { width: 1; height: 12 }
+                // optional lead toggle (e.g. "keep playing"): a Column skips an
+                // invisible child, so pick() callers that pass no toggle are
+                // laid out exactly as before.
+                Rectangle {
+                    visible: root.pickToggleText !== ""
+                    width: parent.width; height: 44; radius: 8
+                    color: tgTap.mix(root.pickToggle ? Theme.goldA(0.2) : Theme.wa(0.05), Theme.wa(0.12))
+                    Text { x: 12; width: parent.width - 52; anchors.verticalCenter: parent.verticalCenter; text: root.pickToggleText; elide: Text.ElideRight; color: root.pickToggle ? Theme.gold : Theme.white; font.family: Theme.font; font.pixelSize: 14 }
+                    Icon { visible: root.pickToggle; x: parent.width - 28; anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 16; color: Theme.gold }
+                    Tap { id: tgTap; onClicked: root.pickToggle = !root.pickToggle }
+                }
+                Item { width: 1; height: 12; visible: root.pickToggleText !== "" }
                 ListView {
                     id: pickList
                     width: parent.width

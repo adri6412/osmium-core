@@ -434,6 +434,9 @@
     "selectPlayer": "Player da controllare",
     "thisDevice": "questo apparecchio",
     "controlling": "Stai pilotando {{name}}",
+    "keepPlaying": "Continua la riproduzione",
+    "moveRefused": "Impossibile spostare la musica",
+    "moved": "Musica spostata su {name}",
     "noOtherPlayers": "Nessun altro player su questo Lyrion",
     "chooser": {
       "vuTitle": "VU meter",
