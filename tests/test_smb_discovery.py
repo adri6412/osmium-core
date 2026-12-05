@@ -14,6 +14,8 @@ import unittest
 
 import sources_server as ss
 
+from tests._sealing import requires_sealing
+
 
 def _completed(stdout="", stderr="", rc=0):
     return subprocess.CompletedProcess([], rc, stdout, stderr)
@@ -318,6 +320,7 @@ class SealedLoginMountTests(MountOptionTests):
         with open(path) as f:
             return path, f.read()
 
+    @requires_sealing
     def test_a_sealed_login_reaches_mount(self):
         seen = []
 
@@ -338,6 +341,7 @@ class SealedLoginMountTests(MountOptionTests):
         self.assertEqual(self.calls, [])
         self.assertEqual(msg, ss._ht('mount.loginUnreadable', ss._hlang()))
 
+    @requires_sealing
     def test_the_state_file_never_holds_the_password(self):
         ss.save_state({"sources": [dict(self._src(), type="smb",
                                         username="g22", password="hunter2")]})

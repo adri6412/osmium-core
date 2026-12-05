@@ -97,8 +97,14 @@ class RecoveryHotspotRetryTests(unittest.TestCase):
 
     def setUp(self):
         webui_server._net_down_ticks = 0
+        # 🚨 tried_at is a time.monotonic() stamp, and the tick compares it to a
+        # fresh monotonic reading. "Long ago" has to be relative to that clock:
+        # a literal 0 only reads as due when monotonic() already exceeds
+        # _NET_RETRY_EVERY, which on a just-booted CI runner it does not (monotonic
+        # counts from boot), so the retry looked not-due and these tests flaked.
+        long_ago = webui_server.time.monotonic() - webui_server._NET_RETRY_EVERY - 1
         webui_server._net_recovery.update({'active': True, 'ssid': 'Osmium-Setup-ABCD',
-                                           'tried_at': 0, 'connecting': False})
+                                           'tried_at': long_ago, 'connecting': False})
         self.addCleanup(webui_server._net_recovery.update,
                         {'active': False, 'ssid': None, 'tried_at': None, 'connecting': False})
         self.raised, self.retries = [], []

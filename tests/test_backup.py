@@ -18,6 +18,8 @@ import yaml
 
 import hifi_backup as hb
 
+from tests._sealing import requires_sealing
+
 
 def _write(root, logical, content=b"x"):
     path = os.path.join(root, logical.lstrip("/"))
@@ -410,18 +412,21 @@ class SealedLoginTests(FakeRootTestCase):
             {"type": "local", "path": "/srv/music"},
         ]}
 
+    @requires_sealing
     def test_a_login_round_trips(self):
         blob = hb.seal_login("g22", "hunter2")
         self.assertNotIn("hunter2", blob)
         self.assertNotIn("g22", blob)
         self.assertEqual(hb.open_login(blob), ("g22", "hunter2"))
 
+    @requires_sealing
     def test_a_tampered_login_does_not_open(self):
         blob = hb.seal_login("g22", "hunter2")
         bad = blob[:40] + ("A" if blob[40] != "A" else "B") + blob[41:]
         with self.assertRaises(hb.LoginUnreadable):
             hb.open_login(bad)
 
+    @requires_sealing
     def test_another_key_does_not_open_it(self):
         blob = hb.seal_login("g22", "hunter2")
         os.chmod(hb.LOGIN_KEY_FILE, 0o600)
@@ -430,6 +435,7 @@ class SealedLoginTests(FakeRootTestCase):
         with self.assertRaises(hb.LoginUnreadable):
             hb.open_login(blob)
 
+    @requires_sealing
     def test_clear_logins_are_sealed(self):
         state = self.plain_state()
         self.assertTrue(hb.seal_plain_logins(state))
@@ -458,6 +464,7 @@ class SealedLoginTests(FakeRootTestCase):
         _write(self.root, "/etc/hifi-sources.json", json.dumps(state).encode())
         return state
 
+    @requires_sealing
     def test_encrypted_backup_carries_the_login_opened(self):
         self.sealed_on_disk()
         dest = os.path.join(self.root, "out.tar.gz")
@@ -481,6 +488,7 @@ class SealedLoginTests(FakeRootTestCase):
         self.assertNotIn(b"hunter2", raw)
         self.assertIn("sources:redacted", notes)
 
+    @requires_sealing
     def test_restore_of_a_redacted_backup_keeps_the_sealed_login(self):
         current = self.sealed_on_disk()
         redacted = json.dumps({"sources": [{"type": "smb", "server": "nas",
