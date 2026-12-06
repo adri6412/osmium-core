@@ -5858,6 +5858,35 @@ for _local_path, _method, _remote_path in _SYSTEM_PROXY_ROUTES:
     )
 
 
+# ─────────────────────────── Recommendations proxy ────────────────────
+# "Consigliati" (recommend) lives in api_server.py on its loopback-only
+# :8000 port — same situation as the DSP/system proxies above. The kiosk UI
+# reaches it directly over loopback; the companion app cannot, so we relay
+# the recommend endpoints through this LAN-exposed, pairing-gated service.
+# All require a valid pairing token (localhost / the kiosk is exempt inside
+# _require_pair_token), and the paths + JSON bodies match api_server.py 1:1
+# so the companion sends the same shapes the kiosk does. None of these run a
+# long apply, so the default proxy timeout is fine (run only kicks off an
+# async refresh and returns immediately).
+_RECOMMEND_PROXY_ROUTES = [
+    ("/recommend_settings", "GET", "/recommend_settings"),
+    ("/recommendations", "GET", "/recommendations"),
+    ("/recommendations/run", "POST", "/recommendations/run"),
+    ("/recommendations/dismiss", "POST", "/recommendations/dismiss"),
+    ("/recommendations/block_artist", "POST", "/recommendations/block_artist"),
+    ("/recommendations/blocked", "GET", "/recommendations/blocked"),
+    ("/recommendations/unblock", "POST", "/recommendations/unblock"),
+]
+
+for _local_path, _method, _remote_path in _RECOMMEND_PROXY_ROUTES:
+    app.add_url_rule(
+        _local_path,
+        endpoint=f"recommend_proxy_{_method}_{_local_path}",
+        view_func=_make_system_proxy_view(_remote_path, _method),
+        methods=[_method],
+    )
+
+
 def _fs_usage(path):
     """Total/free bytes of the filesystem holding `path`, or None when it
     can't be stat'd (not mounted, gone). Reported per source by /api/sources
