@@ -8,7 +8,7 @@ code that is identical across the hardware targets, once:
 - the on-screen UI `native-ui-qt/` (Qt/QML source) and the Now-Playing WebAssembly
   UI `native-ui-np/` (source);
 - the web admin `admin-webui/`;
-- shared resources: `src/` (data + i18n), `anim-store/`, `vu-store/`, `brand/`.
+- shared resources: `src/` (data + i18n), `brand/`. (The downloadable animation scenes and VU skins live in the `osmium-sound-extras` repository.)
 
 This repository **builds nothing** and ships **no per-arch binary**. It is consumed
 as a **git submodule** (`core/`) by the image repositories, which copy the Python as
@@ -32,7 +32,6 @@ hides itself.
 
 ## CI
 
-`.github/workflows/tests.yml` runs the Python suite. The two store publishers
-(`publish-anim-store.yml`, `publish-vu-store.yml`) take the target host/bucket as
-inputs (defaults reproduce the historical `file.osmiumsound.it` target). Image and
-OTA workflows live in the image repositories, not here.
+`.github/workflows/tests.yml` runs the Python suite. The animation and VU
+store publishers live in the `osmium-sound-extras` repository. Image and OTA
+workflows live in the image repositories, not here.
