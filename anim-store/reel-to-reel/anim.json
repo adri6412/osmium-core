@@ -1,0 +1,9 @@
+{
+  "id": "reel-to-reel",
+  "version": 1,
+  "format": 1,
+  "name": { "en": "Reel to reel", "it": "Bobine aperte" },
+  "scene": "AnimReel.qml",
+  "author": "Osmium",
+  "license": "proprietary"
+}
