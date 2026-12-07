@@ -364,6 +364,10 @@ Item {
     Connections { target: Player; function onConnectedChanged() { if (Player.connected) root.loadSources() } }
     // a new Lyrion (multiroom follow / external server) has its own apps
     Connections { target: Api; function onLmsBaseChanged() { root.sourcesProbed = false; root.loadSources() } }
+    // the source tiles carry already-translated labels (plain strings baked into
+    // sourceTiles, not Tr.t bindings), so a runtime language change leaves them
+    // stale: rebuild them when the UI language switches.
+    Connections { target: Tr; function onLangChanged() { root.rebuildSources(root.lastApps) } }
 
     // ─── navigazione ───────────────────────────────────────────────────────
     function loadTop() {
