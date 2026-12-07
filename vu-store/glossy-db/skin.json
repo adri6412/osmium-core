@@ -1,0 +1,36 @@
+{
+  "id": "glossy-db",
+  "version": 2,
+  "name": {
+    "en": "Glossy dB",
+    "it": "dB Lucido"
+  },
+  "order": 115,
+  "size": [
+    2048,
+    1080
+  ],
+  "under": "under.png",
+  "over": "over.png",
+  "needle": {
+    "image": "needle.png",
+    "width": 205.52,
+    "height": 591.4,
+    "pivotX": 100.17,
+    "pivotY": 547.21
+  },
+  "meters": [
+    [
+      567.26,
+      796.56
+    ],
+    [
+      1444.67,
+      796.56
+    ]
+  ],
+  "angles": [
+    -40.9,
+    42.2
+  ]
+}
