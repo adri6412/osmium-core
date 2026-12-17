@@ -1069,8 +1069,17 @@ async def vu_client(reader, writer):
                 r = max(0, min(100, 55 + 42 * math.sin(t / 0.23 + 1.1) + random.uniform(-12, 12)))
             else:
                 l = r = 0
-            payload = json.dumps({"levels_l": [l], "levels_r": [r]}).encode()
-            writer.write(b"\x81" + bytes([len(payload)]) + payload)
+            # 16 bands: a bump sweeping up and down the spectrum, on a tilt
+            c = 7.5 + 6.5 * math.sin(t / 0.9)
+            spec = [int(max(0, min(100, (l + r) / 2 * (0.25 + 0.75 * math.exp(-((i - c) / 2.5) ** 2))
+                                   * (1 - i / 40) + random.uniform(-6, 6))))
+                    for i in range(16)] if STATE["mode"] == "play" else None
+            frame = {"levels_l": [round(l, 1)], "levels_r": [round(r, 1)]}
+            if spec:
+                frame["spectrum"] = spec
+            payload = json.dumps(frame).encode()
+            n = len(payload)        # < 126: one length byte; else 126 + 16 bits
+            writer.write(b"\x81" + (bytes([n]) if n < 126 else b"\x7e" + n.to_bytes(2, "big")) + payload)
             await writer.drain()
             await asyncio.sleep(0.05); t += 0.05
     except (ConnectionError, asyncio.CancelledError):

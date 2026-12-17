@@ -232,6 +232,92 @@ class VisSegmentTestCase(unittest.TestCase):
                 self.assertEqual(left + right, [0] * 32)
                 self.assertIsNone(self.viz._native_dsd_rate)
 
+    # -- spectrum for the Now Playing scenes (numpy only) ------------------
+
+    @staticmethod
+    def _band_of(freq):
+        n = vu.SqueezeliteVisualizer.SPECTRUM_BANDS
+        return int(math.log(freq / 40.0) / math.log(16000.0 / 40.0) * n)
+
+    def _sine(self, freq, rate, amp=0.5, right=True):
+        """A ring full of one sine (R silent if not `right`), newest at 6000."""
+        buffer = [0] * VIS_BUF_SIZE
+        peak = amp * 2147483647
+        frames = [(int(peak * math.sin(2 * math.pi * freq * n / rate)),) * 2
+                  for n in range(VIS_BUF_SIZE // 2)]
+        if not right:
+            frames = [(left, 0) for left, _ in frames]
+        idx = vis_export(buffer, 6000, frames)
+        self.assertEqual(idx, 6000)
+        return buffer, idx
+
+    def spectrum(self, buffer, buf_index, rate=44100):
+        if self.viz is not None:
+            self.viz.same_index_count = 0     # same index again: not a stall
+        self.levels(buffer, buf_index, rate=rate)
+        return self.viz.last_spectrum
+
+    def test_spectrum_puts_a_sine_in_its_band(self):
+        for rate in (44100, 48000, 96000, 192000):
+            for freq in (60, 1000, 9000):
+                with self.subTest(rate=rate, freq=freq):
+                    spec = self.spectrum(*self._sine(freq, rate), rate=rate)
+                    self.assertEqual(len(spec), 16)
+                    peak = max(range(16), key=lambda i: spec[i])
+                    self.assertEqual(peak, self._band_of(freq))
+                    # Far from the tone there is nothing.
+                    far = [v for i, v in enumerate(spec) if abs(i - peak) > 2]
+                    self.assertEqual(max(far), 0)
+
+    def test_spectrum_shares_the_levels_scale(self):
+        # A -6 dBFS sine reads the same in its band as on the needle.
+        buffer, idx = self._sine(1000, 44100, amp=0.5)
+        left, _ = self.levels(buffer, idx)
+        spec = self.viz.last_spectrum
+        self.assertAlmostEqual(max(spec), max(left), delta=3)
+        quiet = self.spectrum(*self._sine(1000, 44100, amp=0.05))
+        self.assertLess(max(quiet), max(spec) - 20)
+        self.assertGreater(max(quiet), 0)
+
+    def test_spectrum_keeps_one_sided_and_out_of_phase_content(self):
+        both = self.spectrum(*self._sine(1000, 44100))
+        one = self.spectrum(*self._sine(1000, 44100, right=False))
+        band = self._band_of(1000)
+        # half the power: 3 dB down, not gone
+        self.assertGreater(one[band], both[band] - 10)
+        buffer, idx = self._sine(1000, 44100)
+        for i in range(1, VIS_BUF_SIZE, 2):
+            buffer[i] = -buffer[i]
+        self.assertAlmostEqual(self.spectrum(buffer, idx)[band], both[band], delta=1)
+
+    def test_spectrum_of_silence_is_zero(self):
+        self.assertEqual(self.spectrum([0] * VIS_BUF_SIZE, 6000), [0] * 16)
+
+    def test_spectrum_window_wraps_around_the_ring(self):
+        buffer, _ = self._sine(1000, 44100)
+        want = self.spectrum(buffer, 6000)
+        self.assertEqual(self.spectrum(buffer, 100), want)
+
+    def test_no_spectrum_for_dsd(self):
+        dop = [0] * VIS_BUF_SIZE
+        for i in range(0, VIS_BUF_SIZE, 2):
+            marker = 0x05 if (i // 2) % 2 == 0 else 0xFA
+            dop[i] = dop[i + 1] = struct.unpack('<h', struct.pack('<H', marker << 8 | 0x69))[0]
+        self.assertIsNone(self.spectrum(dop, 6000, rate=176400))
+        native, idx = self._dsd(0.5)
+        self.assertIsNone(self.spectrum(native, idx, rate=88200))
+        self.assertEqual(self.viz._native_dsd_rate, 88200)
+
+    def test_no_spectrum_when_stalled_or_without_numpy(self):
+        buffer, idx = self._sine(1000, 44100)
+        self.assertIsNotNone(self.spectrum(buffer, idx))
+        for _ in range(12):
+            left, right = self.viz.read_audio_data()
+        self.assertEqual(left + right, [0] * 32)
+        self.assertIsNone(self.viz.last_spectrum)
+        self.levels(buffer, idx + 2, numpy=False)
+        self.assertIsNone(self.viz.last_spectrum)
+
 
 
 
@@ -283,6 +369,36 @@ class DelayLineTest(unittest.TestCase):
             f.write('60')
         self.now += 2
         self.assertEqual(self.line.delay(), vu._MAX_DELAY)
+
+
+class FrameTest(unittest.TestCase):
+    """What goes out on the WebSocket."""
+
+    def test_spectrum_is_optional(self):
+        import json
+        levels = ([1] * 16, [2] * 16)
+        plain = json.loads(vu.frame_json(levels, True))
+        self.assertEqual(plain, {"levels_l": [1] * 16, "levels_r": [2] * 16, "active": True})
+        full = json.loads(vu.frame_json(levels, True, list(range(16))))
+        self.assertEqual(full["spectrum"], list(range(16)))
+        self.assertEqual(full["levels_l"], [1] * 16)
+
+    def test_spectrum_is_delayed_with_its_levels(self):
+        tmp = tempfile.mkdtemp(prefix='vudelay-')
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        path = os.path.join(tmp, 'latency')
+        with open(path, 'w') as f:
+            f.write('0.5')
+        now = [100.0]
+        line = vu.DelayLine(path, clock=lambda: now[0])
+        first = (([9] * 16, [9] * 16), True, [7] * 16)
+        self.assertIsNone(line.push(first))
+        now[0] += 0.3
+        self.assertIsNone(line.push((([0] * 16, [0] * 16), False, None)))
+        now[0] += 0.3
+        out = line.push((([0] * 16, [0] * 16), False, None))
+        self.assertEqual(out, first)
+        self.assertIn('"spectrum": [7, 7', vu.frame_json(*out))
 
 
 if __name__ == '__main__':

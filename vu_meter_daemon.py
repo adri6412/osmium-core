@@ -89,6 +89,9 @@ class SqueezeliteVisualizer:
 
         # We want to send 32 bars to the frontend
         self.num_bars = 32
+        self.last_spectrum = None
+        self._spec_plan_key = None
+        self._spec_plan = None
 
         # Track the last known buffer index to detect playback state
         # instead of relying on the running boolean flag which may be incorrectly aligned.
@@ -279,7 +282,12 @@ class SqueezeliteVisualizer:
             return 0
 
     def read_audio_data(self):
-        """Read current PCM data and calculate visualizer levels"""
+        """Read current PCM data and calculate visualizer levels.
+
+        Also leaves the frame's frequency bands in self.last_spectrum (see
+        _spectrum), or None when there is none to show: DSD, a stalled
+        buffer, an error, numpy missing."""
+        self.last_spectrum = None
         if not self.mmap_obj:
             if not self.connect():
                 return None
@@ -335,6 +343,10 @@ class SqueezeliteVisualizer:
                     if native is not None:
                         return (self._bucket_rms(native[0], bars_per_channel),
                                 self._bucket_rms(native[1], bars_per_channel))
+                try:
+                    self.last_spectrum = self._spectrum(buf_index, rate)
+                except Exception as e:      # the meters don't depend on it
+                    print(f"Spectrum failed: {e}")
                 return self._stereo_levels_from_values(buf.astype(np.float64))
 
             # Pure-Python fallback (numpy not installed).
@@ -362,6 +374,65 @@ class SqueezeliteVisualizer:
     # depending on calibration.
     _MIN_DB = -50.0
     _MAX_DB = -5.0
+
+    # Spectrum for the Now Playing scenes: SPECTRUM_BANDS log-spaced bands
+    # between these two frequencies, low to high.
+    SPECTRUM_BANDS = 16
+    _SPEC_F_LO = 40.0
+    _SPEC_F_HI = 16000.0
+    # FFT length, in L/R pairs. Bins must stay under ~24 Hz to keep the
+    # lowest bands apart (40-58 Hz, 58-85 Hz), so hi-res rates read a longer
+    # window and average it down to this length first: same resolution and
+    # the same cost per frame at any rate.
+    _SPEC_FFT = 2048
+    _SPEC_MAX_BIN_HZ = 24.0
+
+    def _spectrum_plan(self, rate, pairs):
+        """(Hann window, band index of every rfft bin or -1), cached per
+        (rate, window length)."""
+        key = (rate, pairs)
+        if self._spec_plan_key != key:
+            freqs = np.fft.rfftfreq(pairs, 1.0 / rate)
+            edges = np.geomspace(self._SPEC_F_LO, self._SPEC_F_HI, self.SPECTRUM_BANDS + 1)
+            band = np.searchsorted(edges, freqs, side='right') - 1
+            band[(freqs < edges[0]) | (freqs >= edges[-1])] = -1
+            self._spec_plan = (np.hanning(pairs), band)
+            self._spec_plan_key = key
+        return self._spec_plan
+
+    def _spectrum(self, buf_index, rate):
+        """SPECTRUM_BANDS ints 0..100 (low to high) for the PCM squeezelite
+        wrote last, on the same dB scale as the levels; None if the window
+        can't be read. Needs numpy.
+
+        Each band is the power of its FFT bins, L and R averaged (as powers,
+        so out-of-phase content doesn't cancel), as an RMS like the levels:
+        a lone sine reads the same in its band as on the needle."""
+        if rate <= 0:
+            rate = 44100
+        n = self._SPEC_FFT
+        step = 1
+        while rate / step / n > self._SPEC_MAX_BIN_HZ and n * step * 4 <= self.buf_size:
+            step *= 2
+        raw = self._read_latest(buf_index, n * step * 2)
+        if raw is None or len(raw) != n * step * 4:
+            return None
+        stereo = np.frombuffer(raw, dtype='<i2').reshape(n * step, 2).astype(np.float64)
+        if step > 1:        # box average, as strided adds (cheaper than mean(axis))
+            stereo = sum(stereo[i::step] for i in range(step)) / step
+        window, band = self._spectrum_plan(rate // step, n)
+        mag = np.abs(np.fft.rfft(stereo * window[:, None], axis=0))
+        power = (mag * mag).mean(axis=1)
+        keep = band >= 0
+        bands = np.bincount(band[keep], weights=power[keep], minlength=self.SPECTRUM_BANDS)
+        # A sine of amplitude A (RMS A/sqrt(2)) peaks at A*N/4 under a Hann
+        # window and its three bins hold 1.5x that peak's power.
+        full_scale = (32767.0 * n / 4.0) ** 2 * 1.5 * 2.0
+        with np.errstate(divide='ignore'):
+            db = 10.0 * np.log10(bands / full_scale)
+        percent = np.clip((db - self._MIN_DB) / (self._MAX_DB - self._MIN_DB) * 100.0, 0.0, 100.0)
+        percent = np.power(percent / 100.0, 1.2) * 100.0
+        return [int(x) for x in percent]
 
     def _zero_levels(self):
         """(left, right) all-zero levels in the current stereo payload shape."""
@@ -752,6 +823,17 @@ _IDLE_INTERVAL = 0.1
 _IDLE_SETTLE_FRAMES = 15
 
 
+def frame_json(stereo_levels, active, spectrum=None):
+    """One frame of the stream. `spectrum` (SqueezeliteVisualizer._spectrum)
+    is optional: clients that only draw meters ignore it, and it is left out
+    when there is none (DSD, nothing playing)."""
+    left, right = stereo_levels
+    frame = {"levels_l": left, "levels_r": right, "active": active}
+    if spectrum is not None:
+        frame["spectrum"] = spectrum
+    return json.dumps(frame)
+
+
 async def vu_meter_server(websocket, path=None):
     """WebSocket handler to stream VU meter data.
 
@@ -771,13 +853,12 @@ async def vu_meter_server(websocket, path=None):
     # Send empty data initially
     empty_left, empty_right = viz._zero_levels()
 
-    def _payload(stereo_levels, active):
-        left, right = stereo_levels
-        return json.dumps({"levels_l": left, "levels_r": right, "active": active})
+    _payload = frame_json
 
     def _squeezelite_payload(stereo_levels, active):
-        # what squeezelite plays, when the DAC plays it
-        frame = delayed.push((stereo_levels, active))
+        # what squeezelite plays, when the DAC plays it; the spectrum of the
+        # same frame rides along, so it is held back by the same delay
+        frame = delayed.push((stereo_levels, active, viz.last_spectrum))
         return _payload(*frame) if frame else _payload((empty_left, empty_right), False)
 
     # Consecutive frames with no source feeding the meters. Only the branches

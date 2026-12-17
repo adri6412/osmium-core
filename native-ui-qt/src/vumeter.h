@@ -9,6 +9,7 @@
 #include <QTcpSocket>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <QVariantList>
 
 class VuMeter : public QObject {
     Q_OBJECT
@@ -27,6 +28,11 @@ class VuMeter : public QObject {
     // back at `fall` levels a second; equal to left/right when disabled
     Q_PROPERTY(double peakLeft READ peakLeft NOTIFY levelsChanged)
     Q_PROPERTY(double peakRight READ peakRight NOTIFY levelsChanged)
+    // The frequency bands of the daemon's last frame, as it sends them: 16
+    // values 0..100 from 40 Hz to 16 kHz, raw (no smoothing: the scene that
+    // draws them does its own). Empty when the daemon has none: DSD, nothing
+    // playing, an older daemon, Vu not active.
+    Q_PROPERTY(QVariantList spectrum READ spectrum NOTIFY spectrumChanged)
 public:
     explicit VuMeter(QObject *parent = nullptr);
     bool active() const { return m_active; }
@@ -40,6 +46,7 @@ public:
     double right() const { return m_pos[1]; }
     double peakLeft() const { return m_hold[0]; }
     double peakRight() const { return m_hold[1]; }
+    QVariantList spectrum() const { return m_spectrum; }
     // The needle spring of the skin in use (VU skins' effects.ballistics):
     // stiffness, damping, mass; a value <= 0 keeps the default.
     Q_INVOKABLE void setBallistics(double stiffness, double damping, double mass);
@@ -50,6 +57,7 @@ signals:
     void activeChanged();
     void connectedChanged();
     void levelsChanged();
+    void spectrumChanged();
 private:
     double deg(int n) const;
     void connectWs();
@@ -57,6 +65,7 @@ private:
     void step();
     void pong(const QByteArray &payload);
     void dropConnection(const char *why);
+    void setSpectrum(const QVariantList &s);
     QTcpSocket m_sock;
     QByteArray m_buf;
     bool m_active = false, m_upgraded = false;
@@ -71,4 +80,5 @@ private:
     double m_fall = 40;
     double m_hold[2] = {0, 0}, m_shownHold[2] = {-1000, -1000};
     qint64 m_holdUntil[2] = {0, 0};
+    QVariantList m_spectrum;
 };

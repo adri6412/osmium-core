@@ -172,6 +172,9 @@ Item {
     // running for them by NowPlaying while that scene is on screen)
     Binding { when: loader.item !== null && loader.item.levelL !== undefined; target: loader.item; property: "levelL"; value: root.live ? Vu.left : 0 }
     Binding { when: loader.item !== null && loader.item.levelR !== undefined; target: loader.item; property: "levelR"; value: root.live ? Vu.right : 0 }
+    // the frequency bands of the same audio, for a scene that draws a
+    // spectrum; empty when there are none (see Vu.spectrum)
+    Binding { when: loader.item !== null && loader.item.spectrum !== undefined; target: loader.item; property: "spectrum"; value: root.live ? Vu.spectrum : [] }
     Binding { when: root.display; target: loader.item; property: "trackIndex"; value: !root.live ? -1 : root.discCount ? root.discTrack : Player.index }
     Binding { when: root.display; target: loader.item; property: "trackTotal"; value: !root.live ? 0 : root.discCount ? root.discLen : Player.total }
     // The changer counts the tracks of the disc playing, not of the whole
