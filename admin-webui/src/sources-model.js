@@ -73,13 +73,13 @@ export function buildPlaces(m) {
   internals.forEach((s) => {
     const name = internals.length === 1 ? lt('Secondo disco', 'Second disk') : `${lt('Disco', 'Disk')} «${s.label || s.name}»`;
     const p = mk(String(s.id), 'dev', 'hard-drive', name, (s.model ? s.model + ' · ' : '') + lt("montato dentro l'apparecchio", 'mounted inside the appliance'), String(s.mountpoint || ''));
-    Object.assign(p, { src: s, ok: !!s.mounted, usage: s.usage || null, removable: true });
+    Object.assign(p, { src: s, ok: !!s.mounted, usage: s.usage || null, rw: s.rw !== false, removable: true });
     if (!p.ok) p.error = lt('Non montato', 'Not mounted');
     out.push(p);
   });
   m.srcs.filter((s) => s.type === 'usb' && s.mounted).forEach((u) => {
     const p = mk(String(u.id), 'usb', 'usb', String(u.label || u.name || 'USB'), lt('Chiavetta o disco USB', 'USB stick or disk'), String(u.mountpoint || ''));
-    Object.assign(p, { src: u, usage: u.usage || null, removable: true });
+    Object.assign(p, { src: u, usage: u.usage || null, rw: u.rw !== false, removable: true });
     out.push(p);
   });
   m.srcs.filter((s) => s.type === 'smb').forEach((n) => {

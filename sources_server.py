@@ -1250,10 +1250,12 @@ def _smb_conf_problem(share, path):
     return None
 
 
-def _samba_share_block(share, path, group):
+def _samba_share_block(share, path, group, rw=True):
     """The smb.conf stanza for one published folder, as a list of lines --
     none at all (and a line in the log) when the name or the path could
-    change the meaning of the file, see _smb_conf_problem()."""
+    change the meaning of the file, see _smb_conf_problem(). When rw is False
+    the share is exported read-only (`read only = yes`), so a read-only music
+    disk is protected over the network too."""
     problem = _smb_conf_problem(share, path)
     if problem:
         print(f"[sources] not sharing {share!r} -> {path!r}: unsafe {problem} for smb.conf")
@@ -1261,7 +1263,7 @@ def _samba_share_block(share, path, group):
     lines = [
         f"\n[{share}]",
         f"   path = {path}",
-        "   read only = no",
+        f"   read only = {'no' if rw else 'yes'}",
         "   browseable = yes",
         f"   valid users = {SAMBA_USER}",
         f"   force user = {SAMBA_USER}",
@@ -1270,24 +1272,26 @@ def _samba_share_block(share, path, group):
         # Everything created here lands in the group Lyrion is in too, so the
         # two can edit and delete each other's files (see SHARE_GROUP).
         lines.append(f"   force group = {group}")
-    # `force ...` (OR'd on after the mask) rather than the mask alone: a
-    # Windows client that asks for 0644/0755 must still end up group-writable,
-    # and the setgid bit has to survive into new subfolders so the whole tree
-    # keeps the shared group.
-    lines += [
-        "   create mask = 0664",
-        "   force create mode = 0664",
-        "   directory mask = 2775",
-        "   force directory mode = 2775",
-        # 🚨 The reason "copying works, editing works, deleting says you don't
-        # have permission". Samba reports a file the connecting user cannot
-        # write as DOS READ ONLY, and with the default (no) it then refuses to
-        # delete it — which is every file written by the *other* account, e.g.
-        # a playlist Lyrion saved into a folder that is also a share. Unix
-        # permissions still decide: this only stops Samba from vetoing a delete
-        # the filesystem itself allows.
-        "   delete readonly = yes",
-    ]
+    if rw:
+        # `force ...` (OR'd on after the mask) rather than the mask alone: a
+        # Windows client that asks for 0644/0755 must still end up group-
+        # writable, and the setgid bit has to survive into new subfolders so
+        # the whole tree keeps the shared group. All write-side directives --
+        # skipped entirely for a read-only export.
+        lines += [
+            "   create mask = 0664",
+            "   force create mode = 0664",
+            "   directory mask = 2775",
+            "   force directory mode = 2775",
+            # 🚨 The reason "copying works, editing works, deleting says you
+            # don't have permission". Samba reports a file the connecting user
+            # cannot write as DOS READ ONLY, and with the default (no) it then
+            # refuses to delete it — which is every file written by the *other*
+            # account, e.g. a playlist Lyrion saved into a folder that is also a
+            # share. Unix permissions still decide: this only stops Samba from
+            # vetoing a delete the filesystem itself allows.
+            "   delete readonly = yes",
+        ]
     return lines
 
 
@@ -1310,7 +1314,7 @@ def regen_samba_shares():
             # first by Samba, its path silently replacing the other one.
             print(f"[sources] not sharing {mp!r}: share name {share!r} already in use")
             continue
-        block = _samba_share_block(share, mp, group)
+        block = _samba_share_block(share, mp, group, bool(src.get("rw", True)))
         if block:
             seen.add(str(share).lower())
         lines += block
@@ -1348,8 +1352,8 @@ def _ip_addresses():
 def _mount_adopted_disk(src, root):
     """Mount one adopted (internal or USB) source by stable PARTUUID — or, for
     a "superfloppy" USB stick with no partition table (common on cheap USB
-    flash drives), by filesystem UUID instead. Always read-write. Returns
-    (ok, message).
+    flash drives), by filesystem UUID instead. Read-write unless the source is
+    marked read-only (src["rw"] == False). Returns (ok, message).
 
     The "already mounted?" check and the mount itself happen under the
     mountpoint's own lock (_mountpoint_lock()): at boot remount_all() and
@@ -1380,15 +1384,20 @@ def _mount_adopted_disk_locked(src, root):
             print(f"[sources] {mountpoint} is mounted {depth} times over")
         return True, _ht('mount.alreadyMounted', _hlang())
 
+    # A source may be marked read-only (src["rw"] == False) to protect the
+    # music library from accidental changes -- both locally and over its Samba
+    # share. Default (key absent) is read-write, like _smb_wants_rw().
+    rw = bool(src.get("rw", True))
+    mode = "rw" if rw else "ro"
     if fstype == "ext4":
-        opts = "rw,noatime,nosuid,nodev"
+        opts = f"{mode},noatime,nosuid,nodev"
     elif fstype in _FAT_LIKE:
         # These filesystems (exFAT/vFAT/NTFS via the in-kernel ntfs3 driver)
         # require numeric ids, not a username, and carry no POSIX perms.
         uid, gid = _ensure_samba_uid_gid()
-        opts = f"rw,noatime,nosuid,nodev,uid={uid},gid={gid},fmask=0113,dmask=0002,iocharset=utf8"
+        opts = f"{mode},noatime,nosuid,nodev,uid={uid},gid={gid},fmask=0113,dmask=0002,iocharset=utf8"
     else:
-        opts = "rw,noatime,nosuid,nodev"
+        opts = f"{mode},noatime,nosuid,nodev"
 
     spec = f"PARTUUID={partuuid}" if partuuid else f"UUID={fsuuid}"
     mount_type = _fs_mount_type(fstype)
@@ -1401,20 +1410,30 @@ def _mount_adopted_disk_locked(src, root):
         # installs it. Same mount options: ntfs-3g understands the same
         # uid=/gid=/fmask=/dmask=/iocharset= as ntfs3.
         r = _run(["mount", "-t", "ntfs-3g", "-o", opts, spec, mountpoint], timeout=30)
+    if r.returncode != 0 and not rw and fstype == "ext4":
+        # A read-only mount of an ext4 with an unclean journal is refused by
+        # the kernel: replaying the journal needs to write, which "ro" forbids.
+        # Retry skipping the replay -- we are not writing anyway, and the data
+        # is consistent enough to read.
+        print(f"[sources] ro mount of {spec} failed, retrying with noload")
+        r = _run(["mount", "-t", mount_type, "-o",
+                  "ro,noload,noatime,nosuid,nodev", spec, mountpoint], timeout=30)
     if r.returncode != 0:
         return False, (r.stderr or r.stdout or _ht('mount.genericFailed', _hlang())).strip()
 
-    if fstype == "ext4":
+    if rw and fstype == "ext4":
         # mkfs.ext4 leaves the root dir owned by root:root, which the Samba
         # forced user (hifimusic) cannot write into. exFAT/vfat/ntfs get this
-        # via the uid/gid mount options above instead.
+        # via the uid/gid mount options above instead. Skipped on a read-only
+        # mount: chown/chmod would fail on a ro fs and are not needed (reads
+        # work through the permissions already persisted on disk).
         try:
             uid, gid = _ensure_samba_uid_gid()
             os.chown(mountpoint, uid, gid)
             os.chmod(mountpoint, 0o2775)
         except Exception:
             pass
-    return True, _ht('mount.mounted', _hlang())
+    return True, _ht('mount.mounted' if rw else 'mount.mountedRo', _hlang())
 
 
 def mount_internal(src):
@@ -6674,6 +6693,8 @@ def api_list():
             item["share"] = s.get("share")
             # Absent means shared (disks adopted before the opt-out existed).
             item["shared"] = s.get("shared") is not False
+            # Absent means read-write (disks adopted before read-only existed).
+            item["rw"] = bool(s.get("rw", True))
         else:
             item["exists"] = bool(_fs_probe(os.path.isdir, s.get("path", ""), False, table))
         if item.get("mounted") or item.get("exists"):
@@ -7437,21 +7458,28 @@ def api_files_jobs_active():
 
 
 @app.route("/api/sources/<sid>/rw", methods=["POST"])
-def api_set_smb_rw(sid):
-    """Flip an SMB source's stored read-only/read-write flag. Takes effect on
-    the next reboot rather than live: CIFS doesn't support changing
-    uid=/gid=/file_mode=/dir_mode= with an `-o remount`, so making this live
-    would mean unmount+remount while Lyrion (or an in-progress CD rip) may
-    still have the old mount open. A lazy `umount -l` doesn't break already-
-    open reads, but anything that opens a *new* file during the swap window
-    hits a dead mountpoint, an in-flight rip's write handles stay bound to
-    the old (soon fully torn down) CIFS session instead of the new one — a
-    real risk of silently losing ripped tracks — and a library scan that
-    catches the transient failure can misread it as "file gone" and prune
-    the track from the database. None of that is worth risking for a
-    rarely-toggled setting, so this just persists the new flag; boot's
-    remount_all_retry() re-mounts every SMB source from state fresh, picking
-    it up with mount_smb()'s current option set."""
+def api_set_source_rw(sid):
+    """Flip a source's stored read-only/read-write flag.
+
+    SMB takes effect on the next reboot rather than live: CIFS doesn't support
+    changing uid=/gid=/file_mode=/dir_mode= with an `-o remount`, so making this
+    live would mean unmount+remount while Lyrion (or an in-progress CD rip) may
+    still have the old mount open. A lazy `umount -l` doesn't break already-open
+    reads, but anything that opens a *new* file during the swap window hits a
+    dead mountpoint, an in-flight rip's write handles stay bound to the old
+    (soon fully torn down) CIFS session instead of the new one — a real risk of
+    silently losing ripped tracks — and a library scan that catches the
+    transient failure can misread it as "file gone" and prune the track from
+    the database. None of that is worth risking for a rarely-toggled setting, so
+    this just persists the new flag; boot's remount_all_retry() re-mounts every
+    SMB source from state fresh, picking it up with mount_smb()'s current option
+    set.
+
+    An adopted internal/USB disk is applied live instead (local filesystems do
+    support `mount -o remount,ro|rw`), like api_set_disk_share(): a read-only
+    disk protects the music library from accidental changes, including over its
+    Samba share. A remount to ro can be refused while the filesystem is busy
+    (e.g. a CD rip writing), in which case the flag is left unchanged."""
     denied = _require_pair_token()
     if denied:
         return denied
@@ -7459,14 +7487,34 @@ def api_set_smb_rw(sid):
     rw = bool(data.get("rw"))
     with _lock:
         state = load_state()
-        src = next((s for s in state["sources"] if s.get("id") == sid and s.get("type") == "smb"), None)
+        src = next((s for s in state["sources"] if s.get("id") == sid
+                    and s.get("type") in ("smb", "internal", "usb")), None)
         if not src:
             return _err("msg.sourceNotFound", 404)
-        if _smb_wants_rw(src) == rw:
+        if bool(src.get("rw", True)) == rw:
             return jsonify({"success": True, "message": _m("msg.noChange")})
+        if src.get("type") == "smb":
+            src["rw"] = rw
+            save_state(state)
+            return jsonify({"success": True, "message": _m("msg.rebootRequired")})
+        # internal / usb: apply live.
+        mp = src.get("mountpoint")
+        if mp and _mount_depth(mp) > 0:
+            r = _run(["mount", "-o", f"remount,{'rw' if rw else 'ro'}", mp], timeout=30)
+            if r.returncode != 0:
+                return _err("msg.cannotRemountBusy", 409)
+            if rw and (src.get("fstype") or "").lower() == "ext4":
+                # Restore the Samba-writable ownership dropped while read-only.
+                try:
+                    uid, gid = _ensure_samba_uid_gid()
+                    os.chown(mp, uid, gid)
+                    os.chmod(mp, 0o2775)
+                except Exception:
+                    pass
         src["rw"] = rw
         save_state(state)
-    return jsonify({"success": True, "message": _m("msg.rebootRequired")})
+        regen_samba_shares()
+    return jsonify({"success": True, "rw": rw})
 
 
 @app.route("/api/sources/<sid>/share", methods=["POST"])
@@ -9250,6 +9298,7 @@ SOURCES_I18N = {
         "msg.subpathSaved": "Subfolder saved — the library is being updated.",
         "msg.sourceActivated": "Source added — the library is being updated.",
         "msg.rebootRequired": "Saved — reboot the device for this to take effect.",
+        "msg.cannotRemountBusy": "Can't switch to read-only while the disk is in use (a CD rip may be writing). Try again in a moment.",
         "msg.pickPartition": "Select a partition that has a filesystem.",
         "msg.partitionNoFs": "That partition has no filesystem.",
         "msg.unsupportedFs": "Unsupported filesystem.",
@@ -9431,6 +9480,7 @@ SOURCES_I18N = {
         "msg.subpathSaved": "Sottocartella salvata — la libreria si sta aggiornando.",
         "msg.sourceActivated": "Sorgente aggiunta — la libreria si sta aggiornando.",
         "msg.rebootRequired": "Salvato — riavvia il dispositivo perché la modifica abbia effetto.",
+        "msg.cannotRemountBusy": "Impossibile passare in sola lettura mentre il disco è in uso (potrebbe esserci un rip CD in scrittura). Riprova tra poco.",
         "msg.pickPartition": "Seleziona una partizione con filesystem.",
         "msg.partitionNoFs": "Partizione senza filesystem.",
         "msg.unsupportedFs": "Filesystem non supportato.",

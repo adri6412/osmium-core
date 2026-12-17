@@ -715,6 +715,7 @@ MESSAGES = {
     'mount.missingIdentifiers': {'en': 'Missing partuuid/uuid or mount point',
                                  'it': 'partuuid/uuid o mountpoint mancante'},
     'mount.mounted': {'en': 'Mounted', 'it': 'Montato'},
+    'mount.mountedRo': {'en': 'Mounted read-only', 'it': 'Montato in sola lettura'},
 
     # ── webui_server.py: api_server proxy unreachable ───────────────
     'proxy.serviceUnavailable': {'en': 'Service unavailable', 'it': 'Servizio non disponibile'},
