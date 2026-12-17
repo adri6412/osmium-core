@@ -190,6 +190,13 @@ class AnimStoreTestCase(unittest.TestCase):
         self.assertNotIn('vinyl', self.store_items())
         self.assertEqual(api_server.anim_store_install('vinyl')['code'], 'animStore.builtin')
 
+    def test_seasonal_ids_are_not_offered(self):
+        meta = anim_json('fireplace', 3)
+        self.publish([(meta, make_pack(meta))])
+        self.refresh()
+        self.assertNotIn('fireplace', self.store_items())
+        self.assertEqual(api_server.anim_store_install('fireplace')['code'], 'animStore.builtin')
+
     def test_newer_scene_format_is_listed_but_not_installed(self):
         meta = anim_json('future', 1, fmt=api_server.ANIM_SCENE_FORMAT + 1)
         self.publish([(meta, make_pack(meta))])

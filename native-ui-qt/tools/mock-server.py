@@ -72,7 +72,8 @@ T0 = time.time()
 #                            HIFI_ANIM_STORE_DIR / HIFI_ANIM_STORE_STATE_DIR
 #                            (the kiosk in the chroot must see the same
 #                            folder as its /var/lib/hifi-player/anim-scenes)
-NP_ANIMATIONS = ("none", "cd", "cdfront", "changer", "vinyl", "cassette")
+# the seasonal fireplace is always on offer here, and announced every run
+NP_ANIMATIONS = ("none", "cd", "cdfront", "changer", "vinyl", "cassette", "fireplace")
 VU_API = None
 if os.environ.get("MOCK_VU_STORE"):
     sys.path.insert(0, os.path.join(HERE, "..", ".."))
@@ -643,7 +644,9 @@ class H(BaseHTTPRequestHandler):
         if port == 8000:
             table = {
                 "/vu_meter": {"enabled": STATE["vu"]}, "/nowplaying_autoexpand": {"seconds": STATE["autoexpand"]},
-                "/nowplaying_animation": {"animation": STATE["np_animation"], "choices": list(NP_ANIMATIONS)},
+                "/nowplaying_animation": {"animation": STATE["np_animation"], "choices": list(NP_ANIMATIONS),
+                                          "seasonal": [{"id": "fireplace", "name": {"en": "Fireplace", "it": "Caminetto"}}],
+                                          "season": {"announce": True, "season": 2026}},
                 "/vu_style": {"style": STATE["vu_style"], "styles": [{"id": "classic", "name": {"en": "Classic", "it": "Classico"}},
                                                                   {"id": "modulometer", "name": {"en": "Modulometer", "it": "Modulometro"}},
                                                                   {"id": "amber", "name": {"en": "Amber", "it": "Ambra"}},

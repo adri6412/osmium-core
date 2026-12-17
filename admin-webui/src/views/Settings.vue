@@ -20,6 +20,7 @@ import animCdfront from '../assets/anim/cdfront.jpg';
 import animChanger from '../assets/anim/changer.jpg';
 import animVinyl from '../assets/anim/vinyl.jpg';
 import animCassette from '../assets/anim/cassette.jpg';
+import animFireplace from '../assets/anim/fireplace.jpg';
 
 const host = location.hostname;
 const route = useRoute();
@@ -1308,6 +1309,8 @@ async function setVuStyle(style) {
 // ones this page has a name for, then those downloaded from the animation
 // store, named by their own anim.json.
 const NP_ANIMATION_IDS = ['none', 'cd', 'cdfront', 'changer', 'vinyl', 'cassette'];
+// shipped with the kiosk too, but the device offers them only in season
+const NP_ANIMATION_SEASONAL = ['fireplace'];
 const npAnimation = ref('none');
 const npAnimations = ref(NP_ANIMATION_IDS);
 const npStoreAnims = ref([]);
@@ -1317,19 +1320,20 @@ async function loadNpAnimation() {
   npAnimation.value = r.data.animation || 'none';
   npStoreAnims.value = Array.isArray(r.data.store) ? r.data.store : [];
   const known = (r.data.choices || []).filter((id) => NP_ANIMATION_IDS.includes(id));
-  if (known.length) npAnimations.value = known.concat(npStoreAnims.value.map((a) => a.id));
+  const seasonal = (Array.isArray(r.data.seasonal) ? r.data.seasonal : []).map((a) => a.id).filter((id) => NP_ANIMATION_SEASONAL.includes(id));
+  if (known.length) npAnimations.value = known.concat(seasonal, npStoreAnims.value.map((a) => a.id));
 }
 // the stills of the built-in scenes, as the kiosk draws them on its own
 // cards (NpAnimation with live: false, captured from the kiosk); a store
 // animation shows the preview its catalogue entry carries
-const NP_ANIMATION_PREVIEWS = { cd: animCd, cdfront: animCdfront, changer: animChanger, vinyl: animVinyl, cassette: animCassette };
+const NP_ANIMATION_PREVIEWS = { cd: animCd, cdfront: animCdfront, changer: animChanger, vinyl: animVinyl, cassette: animCassette, fireplace: animFireplace };
 function npAnimPreview(id) {
   if (NP_ANIMATION_PREVIEWS[id]) return NP_ANIMATION_PREVIEWS[id];
   const a = animStore.animations.find((x) => x.id === id);
   return (a && a.preview) || null;
 }
 function npAnimLabel(id) {
-  if (NP_ANIMATION_IDS.includes(id)) return t('settings.animations.choice.' + id);
+  if (NP_ANIMATION_IDS.includes(id) || NP_ANIMATION_SEASONAL.includes(id)) return t('settings.animations.choice.' + id);
   const a = npStoreAnims.value.find((x) => x.id === id);
   return (a && a.name && (a.name[lang.value] || a.name.en)) || id;
 }

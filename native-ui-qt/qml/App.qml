@@ -629,6 +629,10 @@ Item {
                  || tutorial.active || remoteTour.active || remotePair.active || app.tutorialPending
         onTourWanted: (m) => app.startRemoteTour(m)
     }
+    // the Christmas fireplace scene, announced once a season
+    SeasonNotice {
+        blocked: wizard.active || screensaver.covering || app.busyOverlay || app.tutorialPending
+    }
     // "add a remote", from Settings → Remote control
     RemotePairWizard { id: remotePair; anchors.fill: parent }
     // the practice run: every remote key comes here first while it is open

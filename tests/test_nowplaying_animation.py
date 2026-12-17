@@ -9,7 +9,9 @@ import os
 import shutil
 import sys
 import tempfile
+import datetime
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
@@ -28,6 +30,8 @@ class NowPlayingAnimationTestCase(unittest.TestCase):
         self._patch('VU_METER_FILE', os.path.join(self.tmp, 'etc', 'vu-meter-enabled'))
         # no animations from the store unless a test installs some
         self._patch('ANIM_STORE_DIR', os.path.join(self.tmp, 'anim-scenes'))
+        # out of the Christmas window whatever day the suite runs on
+        self._patch('_season_today', lambda: datetime.date(2026, 6, 15))
         self.client = api_server.app.test_client()
 
     def tearDown(self):
@@ -52,7 +56,8 @@ class NowPlayingAnimationTestCase(unittest.TestCase):
 
     def test_default_is_none(self):
         self.assertEqual(api_server.get_nowplaying_animation(),
-                         {'animation': 'none', 'choices': CHOICES, 'store': []})
+                         {'animation': 'none', 'choices': CHOICES, 'store': [], 'seasonal': [],
+                          'season': {'announce': False, 'season': 0}})
 
     def test_set_each_valid_id(self):
         for aid in ('cd', 'vinyl', 'cassette', 'none'):
@@ -128,7 +133,8 @@ class NowPlayingAnimationTestCase(unittest.TestCase):
     def test_route_get(self):
         r = self.client.get('/nowplaying_animation')
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.get_json(), {'animation': 'none', 'choices': CHOICES, 'store': []})
+        self.assertEqual(r.get_json(), {'animation': 'none', 'choices': CHOICES, 'store': [], 'seasonal': [],
+                          'season': {'announce': False, 'season': 0}})
 
     def test_route_post_valid(self):
         for aid in CHOICES:
@@ -165,6 +171,52 @@ class NowPlayingAnimationTestCase(unittest.TestCase):
         r = self.client.post('/nowplaying_animation', json={'animation': 'dvd'}, headers={'X-UI-Lang': 'it'})
         self.assertEqual(r.status_code, 400)
         self.assertEqual(r.get_json()['message'], 'Questa animazione non è disponibile')
+
+
+class SeasonalAnimationTestCase(NowPlayingAnimationTestCase):
+    """The Christmas fireplace: on offer from 24 December to 6 January."""
+
+    def _on(self, y, m, d):
+        setattr(api_server, '_season_today', lambda: datetime.date(y, m, d))
+
+    def test_window(self):
+        for day, active, announce, season in (
+                ((2026, 12, 23), False, False, 0),
+                ((2026, 12, 24), True, False, 2026),
+                ((2026, 12, 25), True, True, 2026),
+                ((2026, 12, 31), True, True, 2026),
+                ((2027, 1, 1), True, True, 2026),
+                ((2027, 1, 6), True, True, 2026),
+                ((2027, 1, 7), False, False, 0)):
+            with self.subTest(day=day):
+                self._on(*day)
+                got = api_server.get_nowplaying_animation()
+                self.assertEqual('fireplace' in got['choices'], active)
+                self.assertEqual([a['id'] for a in got['seasonal']], ['fireplace'] if active else [])
+                self.assertEqual(got['season'], {'announce': announce, 'season': season})
+
+    def test_refused_out_of_season(self):
+        r = self.client.post('/nowplaying_animation', json={'animation': 'fireplace'})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.get_json()['code'], 'prefs.animationUnknown')
+
+    def test_choice_sleeps_out_of_season_and_comes_back(self):
+        self._on(2026, 12, 26)
+        self.assertTrue(api_server.set_nowplaying_animation('fireplace')['success'])
+        self.assertEqual(api_server.get_nowplaying_animation()['animation'], 'fireplace')
+        self._on(2027, 1, 7)
+        self.assertEqual(api_server.get_nowplaying_animation()['animation'], 'none')
+        with open(api_server.NOWPLAYING_ANIMATION_FILE) as f:
+            self.assertEqual(f.read().strip(), 'fireplace')
+        self._on(2027, 12, 24)
+        self.assertEqual(api_server.get_nowplaying_animation()['animation'], 'fireplace')
+
+    def test_bench_date_override(self):
+        self._patch('_season_today', self._saved['_season_today'])
+        with mock.patch.dict(os.environ, {'HIFI_SEASON_DATE': '2026-12-25'}):
+            self.assertTrue(api_server._season_state()['announce'])
+        with mock.patch.dict(os.environ, {'HIFI_SEASON_DATE': '2026-07-01'}):
+            self.assertFalse(api_server._season_state()['active'])
 
 
 if __name__ == '__main__':

@@ -32,7 +32,8 @@ Item {
     property bool changerSparse: false
     readonly property Item scene: loader.item
 
-    readonly property var builtin: ({ cd: "AnimCd.qml", cdfront: "AnimCdFront.qml", changer: "AnimChanger.qml", vinyl: "AnimVinyl.qml", cassette: "AnimCassette.qml" })
+    readonly property var builtin: ({ cd: "AnimCd.qml", cdfront: "AnimCdFront.qml", changer: "AnimChanger.qml", vinyl: "AnimVinyl.qml", cassette: "AnimCassette.qml",
+                                    fireplace: "AnimFire.qml" })
     // a store scene: anim.json's `scene`, a flat .qml name inside its folder
     function storeScene(k) {
         if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(k)) return ""

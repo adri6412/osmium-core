@@ -270,6 +270,7 @@ Item {
         // are the animations downloaded from it, offered next to the built-in ones
         property var animStore: ({ animations: [], checking: false, busy: false, error: null, loaded: false })
         property int animStoreNew: 0
+        property var seasonalAnims: []                              // [{id, name}], empty out of season
         property var storeAnims: []                                 // [{id, name:{en,it}, scene}]
         property string otaChannel: "prod"; property var otaChannels: ["prod", "dev"]
         property string audioCur: ""; property var audio: []          // [{id,name,dsd}]
@@ -505,7 +506,7 @@ Item {
             get(api("/pointer_status"), function(d) { pointerEnabled = d.enabled !== false; pointerAvailable = d.available !== false })
             get(api("/vu_meter"), function(d) { vuMeter = d.enabled !== false })
             get(api("/vu_style"), function(d) { vuStyles = d.styles || [] })
-            get(api("/nowplaying_animation"), function(d) { npAnimation = str(d, "animation", "none"); storeAnims = d.store || [] })
+            get(api("/nowplaying_animation"), function(d) { npAnimation = str(d, "animation", "none"); storeAnims = d.store || []; seasonalAnims = d.seasonal || [] })
             get(api("/anim_store?summary=1"), function(d) { animStoreNew = Number(d.new || 0) + Number(d.updates || 0) })
             get(api("/vu_store?summary=1"), function(d) { vuStoreNew = Number(d.new || 0) + Number(d.updates || 0) })
             get(api("/player_enabled"), function(d) { playerEnabled = d.enabled !== false })
@@ -1901,10 +1902,12 @@ Item {
             note(Tr.t("settings.animations.vuOn"), "dark")
             action(Tr.t("settings.animations.turnOffVu"), "anim_vu_off", "accent")
         } else {
-            // the built-in scenes, then the ones downloaded from the store
+            // the built-in scenes, the seasonal ones on offer, then the store ones
             var kinds = ["none", "cd", "cdfront", "changer", "vinyl", "cassette"].map(function(k) {
                 return { id: k, label: Tr.t("settings.animations." + k) }
             })
+            for (var q = 0; q < cfg.seasonalAnims.length; q++)
+                kinds.push({ id: cfg.seasonalAnims[q].id, label: Tr.t("settings.animations." + cfg.seasonalAnims[q].id) })
             for (var s = 0; s < cfg.storeAnims.length; s++) {
                 var nm = cfg.storeAnims[s].name || {}
                 kinds.push({ id: cfg.storeAnims[s].id, label: String(nm[lang] || nm.en || cfg.storeAnims[s].id) })

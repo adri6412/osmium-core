@@ -1053,7 +1053,8 @@
         "cdfront": "Lecteur CD",
         "changer": "Changeur de CD",
         "vinyl": "Vinyle",
-        "cassette": "Cassette"
+        "cassette": "Cassette",
+        "fireplace": "Cheminée"
       },
       "noneHelp": "Lecture en cours affiche les paroles de la chanson.",
       "saved": "Animation enregistrée",

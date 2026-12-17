@@ -18,6 +18,7 @@ import urllib.request
 import urllib.parse
 import urllib.error
 import time
+import datetime as _datetime
 import threading
 
 import queue
@@ -6131,9 +6132,50 @@ NOWPLAYING_ANIMATION_CHOICES = NOWPLAYING_ANIMATION_BUILTIN
 NOWPLAYING_ANIMATION_DEFAULT = 'none'
 
 
+# Seasonal scenes: shipped with the interface like the built-in ones, but
+# offered only for a few weeks a year. Their ids are reserved, so the store
+# can never list or install a scene under one of them.
+NOWPLAYING_ANIMATION_SEASONAL = ('fireplace',)
+NOWPLAYING_ANIMATION_SEASONAL_NAMES = {'fireplace': {'en': 'Fireplace', 'it': 'Caminetto'}}
+NOWPLAYING_ANIMATION_RESERVED = NOWPLAYING_ANIMATION_BUILTIN + NOWPLAYING_ANIMATION_SEASONAL
+
+
+def _season_today():
+    """Today in the unit's time zone. HIFI_SEASON_DATE=YYYY-MM-DD overrides it,
+    to try the Christmas window on a bench at any time of the year."""
+    forced = os.environ.get('HIFI_SEASON_DATE', '').strip()
+    if forced:
+        try:
+            return _datetime.date.fromisoformat(forced)
+        except ValueError:
+            pass
+    return _datetime.date.today()
+
+
+def _season_state(today=None):
+    """The Christmas window: { active, announce, season }. The seasonal scenes
+    are offered from 24 December to 6 January, both included, and announced
+    from the 25th. season is the year the window opened in (the first days of
+    January still belong to the previous one), 0 outside it."""
+    today = today or _season_today()
+    md = (today.month, today.day)
+    active = md >= (12, 24) or md <= (1, 6)
+    season = (today.year if today.month == 12 else today.year - 1) if active else 0
+    return {'active': active, 'announce': active and md != (12, 24), 'season': season}
+
+
+def seasonal_animations():
+    """[{id, name:{en,it}}] of the seasonal scenes on offer today."""
+    if not _season_state()['active']:
+        return []
+    return [{'id': a, 'name': dict(NOWPLAYING_ANIMATION_SEASONAL_NAMES[a])} for a in NOWPLAYING_ANIMATION_SEASONAL]
+
+
 def nowplaying_animation_choices():
-    """Built-in ids, then those installed from the animation store."""
-    return list(NOWPLAYING_ANIMATION_BUILTIN) + [a['id'] for a in list_store_animations()]
+    """Built-in ids, the seasonal ones while their window is open, then those
+    installed from the animation store."""
+    return (list(NOWPLAYING_ANIMATION_BUILTIN) + [a['id'] for a in seasonal_animations()]
+            + [a['id'] for a in list_store_animations()])
 
 # Error text for a refused id, added to the shared catalogue (hifi_i18n.py)
 # unless it already carries one, so _t() below answers in both languages.
@@ -6141,8 +6183,11 @@ _I18N_MESSAGES.setdefault('prefs.animationUnknown',
                           {'en': 'That animation is not available', 'it': 'Questa animazione non è disponibile'})
 
 def get_nowplaying_animation():
-    """Return { animation, choices, store }: store lists the installed store
-    animations with their names and scene file, for the settings screens."""
+    """Return { animation, choices, store, seasonal, season }: store lists the
+    installed store animations with their names and scene file, seasonal the
+    seasonal scenes on offer today (empty out of season), for the settings
+    screens. A seasonal choice reads as "none" out of season but stays in the
+    file, so it comes back by itself when the window opens again."""
     animation = NOWPLAYING_ANIMATION_DEFAULT
     try:
         with open(NOWPLAYING_ANIMATION_FILE) as f:
@@ -6150,10 +6195,13 @@ def get_nowplaying_animation():
     except Exception:
         pass
     store = list_store_animations()
-    choices = list(NOWPLAYING_ANIMATION_BUILTIN) + [a['id'] for a in store]
+    state = _season_state()
+    seasonal = seasonal_animations()
+    choices = list(NOWPLAYING_ANIMATION_BUILTIN) + [a['id'] for a in seasonal] + [a['id'] for a in store]
     if animation not in choices:
         animation = NOWPLAYING_ANIMATION_DEFAULT
-    return {'animation': animation, 'choices': choices, 'store': store}
+    return {'animation': animation, 'choices': choices, 'store': store, 'seasonal': seasonal,
+            'season': {'announce': state['announce'], 'season': state['season']}}
 
 def set_nowplaying_animation(animation):
     """Persist the animation choice. A built-in id or an installed store one;
@@ -6829,7 +6877,7 @@ def _anim_installed_store():
     except OSError:
         return out
     for aid in names:
-        if not _ANIM_ID_RE.match(aid) or aid in NOWPLAYING_ANIMATION_BUILTIN:
+        if not _ANIM_ID_RE.match(aid) or aid in NOWPLAYING_ANIMATION_RESERVED:
             continue
         meta = _anim_read_meta(aid)
         if meta is None:
@@ -7042,7 +7090,7 @@ def _anim_store_refresh():
         if catalog is not None:
             installed = _anim_installed_store()
             for entry in catalog:
-                if (entry['id'] in installed and entry['id'] not in NOWPLAYING_ANIMATION_BUILTIN
+                if (entry['id'] in installed and entry['id'] not in NOWPLAYING_ANIMATION_RESERVED
                         and entry['version'] > installed[entry['id']] and entry['format'] <= ANIM_SCENE_FORMAT):
                     with _anim_store_lock:
                         if entry['id'] in _anim_store['jobs'] and _anim_store['jobs'][entry['id']].get('state') != 'error':
@@ -7091,7 +7139,7 @@ def get_anim_store(summary=False):
     items = []
     for entry in catalog:
         aid = entry['id']
-        if aid in NOWPLAYING_ANIMATION_BUILTIN:
+        if aid in NOWPLAYING_ANIMATION_RESERVED:
             continue
         have = installed.get(aid)
         supported = entry['format'] <= ANIM_SCENE_FORMAT
@@ -7134,7 +7182,7 @@ def anim_store_install(aid):
     entry = _anim_find_entry(aid) if _ANIM_ID_RE.match(aid) else None
     if entry is None:
         return {'success': False, **_anim_msg('animStore.unknown')}
-    if aid in NOWPLAYING_ANIMATION_BUILTIN:
+    if aid in NOWPLAYING_ANIMATION_RESERVED:
         return {'success': False, **_anim_msg('animStore.builtin')}
     if entry['format'] > ANIM_SCENE_FORMAT:
         return {'success': False, **_anim_msg('animStore.unsupported')}

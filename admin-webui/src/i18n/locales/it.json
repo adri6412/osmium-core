@@ -1053,7 +1053,8 @@
         "cdfront": "Lettore CD",
         "changer": "Caricatore CD",
         "vinyl": "Vinile",
-        "cassette": "Musicassetta"
+        "cassette": "Musicassetta",
+        "fireplace": "Caminetto"
       },
       "noneHelp": "In riproduzione si vedono i testi del brano.",
       "saved": "Animazione salvata",

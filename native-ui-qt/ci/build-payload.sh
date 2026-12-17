@@ -56,7 +56,7 @@ test -s "$QT/assets/vu/classic/skin.json" || { echo "::error::VU skins missing";
 # plus the 90s LCD shared by the full-screen panels (qml/LcdCd.qml, LcdTape.qml)
 # and the fluorescent display of the front-loading CD player (LcdCd.qml, vfd/)
 cp -r native-ui-qt/assets/anim "$QT/assets/"
-for scene in cd cdfront vinyl cassette lcd vfd; do
+for scene in cd cdfront vinyl cassette fireplace lcd vfd; do
   png=$(find "$QT/assets/anim/$scene" -maxdepth 1 -type f -name '*.png' -size +0 -print -quit 2>/dev/null || true)
   test -n "$png" || { echo "::error::Now Playing animation \"$scene\" artwork missing"; exit 1; }
 done

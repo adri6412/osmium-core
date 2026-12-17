@@ -1053,7 +1053,8 @@
         "cdfront": "CD player",
         "changer": "CD changer",
         "vinyl": "Vinyl",
-        "cassette": "Cassette"
+        "cassette": "Cassette",
+        "fireplace": "Fireplace"
       },
       "noneHelp": "Now Playing shows the song lyrics.",
       "saved": "Animation saved",

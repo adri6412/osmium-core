@@ -42,10 +42,13 @@ Item {
                 cb(out)
             })
         } else {
-            // the built-in scenes first, then the ones downloaded from the store
+            // the built-in scenes first, then the seasonal and the store ones
             var out = ["cd", "cdfront", "changer", "vinyl", "cassette"].map(function(k) { return { id: k, label: Tr.t("settings.animations." + k) } })
             Api.get(api("/nowplaying_animation"), function(ok, d) {
                 if (gen !== root.gen) return
+                // the seasonal ones only while the server offers them
+                var se = (ok && d && d.seasonal) ? d.seasonal : []
+                for (var j = 0; j < se.length; j++) out.push({ id: String(se[j].id), label: Tr.t("settings.animations." + se[j].id) })
                 var st = (ok && d && d.store) ? d.store : []
                 for (var i = 0; i < st.length; i++) out.push({ id: String(st[i].id), label: nameOf(st[i]) })
                 cb(out)

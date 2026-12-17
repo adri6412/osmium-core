@@ -1051,7 +1051,8 @@
         "cdfront": "CD-Player",
         "changer": "CD-Wechsler",
         "vinyl": "Schallplatte",
-        "cassette": "Musikkassette"
+        "cassette": "Musikkassette",
+        "fireplace": "Kamin"
       },
       "noneHelp": "Bei der Wiedergabe sieht man die Texte des Titels.",
       "saved": "Animation gespeichert",
