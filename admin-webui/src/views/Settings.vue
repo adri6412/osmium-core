@@ -91,7 +91,7 @@ const listedSections = computed(() => sections.value.filter(s => !s.hidden));
 const grp = ref('');
 const groups = [
   { id: 'music',   icon: 'library',  secs: ['sources', 'cdRip', 'lyrion', 'playback', 'recommend'] },
-  { id: 'sound',   icon: 'volume-2', secs: ['audio', 'audioAdvanced', 'zones', 'btSpeakers', 'extPlayers'] },
+  { id: 'sound',   icon: 'volume-2', secs: ['audio', 'audioAdvanced', 'zones', 'btSpeakers', 'extPlayers', 'roon'] },
   { id: 'look',    icon: 'monitor',  secs: ['vuMeters', 'animations', 'display', 'language'] },
   { id: 'control', icon: 'remote',   secs: ['remote', 'companion', 'companionIos'] },
   { id: 'network', icon: 'wifi',     secs: ['network', 'tailscale', 'services', 'account'] },
