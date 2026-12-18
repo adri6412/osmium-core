@@ -432,7 +432,15 @@ class RoonLink:
                     return False
                 pct = max(0.0, min(100.0, float(value or 0)))
                 raw = vol['min'] + (vol['max'] - vol['min']) * pct / 100.0
-                api.change_volume_raw(out, int(round(raw)), 'absolute')
+                raw = int(round(raw))
+                done = api.change_volume_raw(out, raw, 'absolute')
+                if done is None:
+                    # roonapi refuses ("fixed volume") when its own table of
+                    # outputs has no volume for this one, which happens when
+                    # it reconnects with a token; the zone knows better
+                    done = api._request('com.roonlabs.transport:2/change_volume',
+                                        {'output_id': out, 'how': 'absolute', 'value': raw})
+                return 'Success' in str(done)
             elif action == 'mute':
                 api.mute(out, bool(value))
             elif action == 'shuffle':

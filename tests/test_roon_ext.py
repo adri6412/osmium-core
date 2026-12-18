@@ -96,7 +96,16 @@ class FakeApi:
         self.calls.append(('seek', seconds))
 
     def change_volume_raw(self, output_id, value, method):
+        if self.outputs_lost_volume:        # roonapi: "This endpoint has fixed volume."
+            return None
         self.calls.append(('volume', value))
+        return 'MOO/1 COMPLETE Success'
+
+    outputs_lost_volume = False
+
+    def _request(self, command, data=None):
+        self.calls.append((command, data))
+        return 'MOO/1 COMPLETE Success'
 
     def mute(self, output_id, mute=True):
         self.calls.append(('mute', mute))
@@ -462,6 +471,15 @@ class NowAndControlTests(LinkCase):
         self.assertFalse(link.control('explode'))
         self.assertEqual(self.api.calls, ['play', 'pause', 'next', ('seek', 61), ('volume', 40),
                                           ('shuffle', True), ('repeat', 'loop'), ('mute', True)])
+
+    def test_volume_goes_through_when_roonapi_lost_the_output_volume(self):
+        # seen on the Dell: mute worked, the volume was answered "ok" and
+        # stayed where it was
+        link = self.link()
+        self.api.outputs_lost_volume = True
+        self.assertTrue(link.control('volume', 50))
+        self.assertEqual(self.api.calls, [('com.roonlabs.transport:2/change_volume',
+                                           {'output_id': OUT, 'how': 'absolute', 'value': 40})])
 
     def test_resume_from_the_kiosk_takes_the_dac(self):
         link = self.link()
