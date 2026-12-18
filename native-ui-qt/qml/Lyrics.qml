@@ -2,7 +2,9 @@
 // vista e' "testi": fondo nero/20 r12, testo 14 px interlinea 1,625.
 // Se il testo arriva con i tempi LRC ([mm:ss.xx] a inizio riga) segue la
 // riproduzione riga per riga, come un karaoke: la riga in corso si accende e
-// resta al centro; un tocco su una riga porta li' la riproduzione. Senza tempi
+// resta al centro. Mentre suona il testo non si tocca (ne' scorrere ne' saltare:
+// un dito sul testo spostava la riproduzione o lasciava la vista ferma); in
+// pausa si scorre e un tocco su una riga porta li' la riproduzione. Senza tempi
 // resta il testo fermo da scorrere a mano.
 // A schermo intero (NpStage) e' lo stesso componente, grande e centrato:
 // fontSize, centered, grow e leading lo regolano da fuori.
@@ -26,7 +28,6 @@ Rectangle {
     // la posizione si stima dall'orologio, partendo dall'ultimo valore ricevuto
     property double anchorPos: 0
     property double anchorAt: 0
-    property double holdUntil: 0      // dopo uno scorrimento a mano la vista non insegue per un po'
     radius: 12
     color: Theme.blackA(0.2)
 
@@ -73,7 +74,7 @@ Rectangle {
         if (!synced) return
         var i = indexAt(lines, position() + 0.15)                // un filo in anticipo: si legge prima di cantare
         if (i !== cur) cur = i
-        if (list.currentIndex !== cur && Date.now() >= holdUntil) list.currentIndex = cur
+        if (list.currentIndex !== cur) list.currentIndex = cur
     }
 
     function request() {
@@ -81,7 +82,7 @@ Rectangle {
         if (k === key && state_ !== 0) return
         key = k
         flick.contentY = 0
-        synced = false; lines = []; cur = -1; holdUntil = 0
+        synced = false; lines = []; cur = -1
         if (!Player.trackId && !(Player.artist && Player.title)) { state_ = 3; text = ""; return }
         state_ = 1
         var mine = k
@@ -95,12 +96,21 @@ Rectangle {
             if (p.synced) root.reanchor()
         })
     }
-    onActiveChanged: if (active) { request(); holdUntil = 0; reanchor() }
+    onActiveChanged: if (active) { request(); reanchor(); recenter() }
+    // riporta al centro la riga in corso (dopo uno scorrimento fatto in pausa)
+    function recenter() { if (synced && cur >= 0) list.positionViewAtIndex(cur, ListView.Center) }
+    property bool wasPlaying: Player.playing
     Connections {
         target: Player
         function onTrackChanged() { if (root.active) { root.state_ = 0; root.request() } }
         function onProgressChanged() { if (root.active && root.synced) root.reanchor() }
-        function onControlsChanged() { if (root.active && root.synced) root.reanchor() }
+        function onControlsChanged() {
+            var resumed = Player.playing && !root.wasPlaying
+            root.wasPlaying = Player.playing
+            if (!root.active || !root.synced) return
+            root.reanchor()
+            if (resumed) root.recenter()
+        }
     }
     Timer {
         interval: 100; repeat: true
@@ -139,7 +149,7 @@ Rectangle {
         preferredHighlightBegin: height * 0.4; preferredHighlightEnd: height * 0.6
         highlightMoveDuration: 350; highlightMoveVelocity: -1
         flickDeceleration: 1500; maximumFlickVelocity: 4000
-        onDraggingChanged: root.holdUntil = Date.now() + 4000
+        interactive: !Player.playing
         // la riga sta in un contenitore largo quanto la lista: la ListView
         // mette lei la x dei delegati, e il testo centrato non lo sarebbe
         delegate: Item {
@@ -165,7 +175,8 @@ Rectangle {
                 Behavior on scale { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
             }
             TapHandler {
-                onTapped: { root.holdUntil = 0; Player.seek(row.modelData.t) }
+                enabled: !Player.playing
+                onTapped: Player.seek(row.modelData.t)
             }
         }
     }
