@@ -401,5 +401,89 @@ class FrameTest(unittest.TestCase):
         self.assertIn('"spectrum": [7, 7', vu.frame_json(*out))
 
 
+def write_tap_segment(path, buffer, buf_index, rate=44100):
+    """The ring osmium-roon-tap writes (roon-tap.c, struct vis)."""
+    assert len(buffer) == VIS_BUF_SIZE
+    header = struct.pack('<IIIIIIQ', 0x5054524f, 1, VIS_BUF_SIZE, buf_index, 1, rate, 0)
+    assert len(header) == 32
+    with open(path, 'wb') as f:
+        f.write(header + struct.pack(f'<{VIS_BUF_SIZE}h', *buffer))
+
+
+class RoonTapTest(unittest.TestCase):
+    """What Roon Bridge plays, through the ring of the preloaded tap."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='hifi-vu-roon-test-')
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.path = os.path.join(self.tmp, 'osmium-roon-vis')
+        self._glob = vu.glob.glob
+        vu.glob.glob = lambda pattern: []          # no squeezelite around
+        self.addCleanup(setattr, vu.glob, 'glob', self._glob)
+
+    def _left_only(self):
+        buffer = [0] * VIS_BUF_SIZE
+        return buffer, vis_export(buffer, 0, [(12000 << 16, 0)] * 2048)
+
+    def test_tap_ring_is_read_like_squeezelite_s(self):
+        buffer, index = self._left_only()
+        write_tap_segment(self.path, buffer, index, rate=96000)
+        viz = vu.SqueezeliteVisualizer(self.path)
+        self.addCleanup(viz.disconnect)
+        left, right = viz.read_audio_data()
+        self.assertEqual((viz.buffer_offset, viz.index_offset), (32, 12))
+        self.assertEqual(viz.buf_size, VIS_BUF_SIZE)
+        self.assertEqual(viz._read_rate(), 96000)
+        self.assertTrue(all(v > 0 for v in left))
+        self.assertTrue(all(v == 0 for v in right))
+
+    def test_no_tap_no_levels(self):
+        # Roon never played, or an image without the library: nothing to read,
+        # and squeezelite's segment is not picked up in its place
+        vu.glob.glob = lambda pattern: [os.path.join(self.tmp, 'squeezelite-x')]
+        viz = vu.SqueezeliteVisualizer(self.path)
+        self.assertIsNone(viz.read_audio_data())
+        self.assertIsNone(viz.shm_file)
+
+    def test_stream_follows_roon_when_squeezelite_is_silent(self):
+        import asyncio
+        import json
+
+        class Closed(Exception):
+            pass
+
+        class Socket:
+            def __init__(self):
+                self.frames = []
+
+            async def send(self, text):
+                self.frames.append(json.loads(text))
+                if len(self.frames) == 3:
+                    raise Closed()
+
+        buffer, index = self._left_only()
+        write_tap_segment(self.path, buffer, index)
+        saved = (vu.ROON_VIS, vu._FRAME_INTERVAL, getattr(vu.websockets, 'exceptions', None))
+        vu.ROON_VIS, vu._FRAME_INTERVAL = self.path, 0
+        vu.websockets.exceptions = types.SimpleNamespace(ConnectionClosed=Closed)
+
+        def restore():
+            vu.ROON_VIS, vu._FRAME_INTERVAL = saved[0], saved[1]
+            if saved[2] is None:
+                del vu.websockets.exceptions
+            else:
+                vu.websockets.exceptions = saved[2]
+        self.addCleanup(restore)
+
+        socket = Socket()
+        asyncio.run(vu.vu_meter_server(socket))
+        self.assertEqual(len(socket.frames), 3)
+        for frame in socket.frames:
+            self.assertTrue(frame['active'])
+            self.assertTrue(all(v > 0 for v in frame['levels_l']))
+            if NP is not None:
+                self.assertEqual(len(frame['spectrum']), 16)
+
+
 if __name__ == '__main__':
     unittest.main()

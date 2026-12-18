@@ -81,8 +81,17 @@ _NATIVE_DSD_KEEP_RHO1 = 0.9
 _NATIVE_DSD_DECIMATE_BLOCK = 128
 
 
+# Ring written by osmium-roon-tap, the library preloaded into Roon Bridge
+# (distro: /usr/local/src/osmium-roon-tap/roon-tap.c): Roon writes straight to
+# the sound card and exports nothing itself. Same layout as squeezelite's
+# "standard 64-bit" one, so SqueezeliteVisualizer reads it as it is.
+ROON_VIS = '/dev/shm/osmium-roon-vis'
+
+
 class SqueezeliteVisualizer:
-    def __init__(self):
+    def __init__(self, shm_path=None):
+        # A fixed file to read (ROON_VIS) instead of squeezelite's own.
+        self.shm_path = shm_path
         self.shm_file = self.find_shm_file()
         self.mmap_obj = None
         self.fd = None
@@ -111,6 +120,8 @@ class SqueezeliteVisualizer:
 
     def find_shm_file(self):
         """Find the squeezelite shared memory file in /dev/shm"""
+        if self.shm_path:
+            return self.shm_path if os.path.exists(self.shm_path) else None
         files = glob.glob('/dev/shm/squeezelite-*')
         if not files:
             return None
@@ -847,6 +858,7 @@ async def vu_meter_server(websocket, path=None):
     used in the body — it only ever needed to be accepted."""
     print(f"Client connected to VU meter stream")
     viz = SqueezeliteVisualizer()
+    roon_viz = SqueezeliteVisualizer(ROON_VIS)
     bt_tap = BluetoothTapReader()
     delayed = DelayLine()
 
@@ -883,6 +895,18 @@ async def vu_meter_server(websocket, path=None):
                 await websocket.send(_squeezelite_payload(levels, active))
                 continue
 
+            # Roon Bridge, when it is the one playing (the arbiter in
+            # hifi_roon_ext keeps it and squeezelite from playing together).
+            # It writes to the sound card itself, no DSP chain in between:
+            # nothing to hold back, so no DelayLine.
+            roon_levels = roon_viz.read_audio_data()
+            if roon_levels is not None and roon_viz.same_index_count <= 10:
+                idle_frames = 0
+                delayed.clear()
+                active = any(l > 0 for l in roon_levels[0]) or any(l > 0 for l in roon_levels[1])
+                await websocket.send(_payload(roon_levels, active, roon_viz.last_spectrum))
+                continue
+
             bt_levels = bt_tap.read_levels(viz)
             if bt_levels is not None:
                 idle_frames = 0
@@ -905,6 +929,7 @@ async def vu_meter_server(websocket, path=None):
         print("Client disconnected")
     finally:
         viz.disconnect()
+        roon_viz.disconnect()
         bt_tap._stop()
 
 
