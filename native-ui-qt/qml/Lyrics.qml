@@ -4,6 +4,8 @@
 // riproduzione riga per riga, come un karaoke: la riga in corso si accende e
 // resta al centro; un tocco su una riga porta li' la riproduzione. Senza tempi
 // resta il testo fermo da scorrere a mano.
+// A schermo intero (NpStage) e' lo stesso componente, grande e centrato:
+// fontSize, centered, grow e leading lo regolano da fuori.
 import QtQuick
 import Hifi.Ui
 
@@ -13,6 +15,10 @@ Rectangle {
     property int state_: 0            // 0 non chiesti, 1 in corso, 2 trovati, 3 assenti
     property string key: ""
     property string text: ""
+    property int fontSize: 14
+    property bool centered: false     // righe centrate (schermo intero)
+    property real grow: 1.06          // quanto cresce la riga in corso
+    property real leading: 1.625
     property bool synced: false       // il testo ha i tempi
     property var lines: []            // [{ t: secondi, text }] in ordine di tempo
     property int cur: -1              // riga in corso (-1 prima della prima)
@@ -114,8 +120,9 @@ Rectangle {
             id: body
             width: flick.width
             text: root.text
-            color: Theme.wa(0.9); font.family: Theme.font; font.pixelSize: 14
-            lineHeight: 1.625
+            color: Theme.wa(0.9); font.family: Theme.font; font.pixelSize: root.fontSize
+            lineHeight: root.leading
+            horizontalAlignment: root.centered ? Text.AlignHCenter : Text.AlignLeft
             wrapMode: Text.Wrap
         }
     }
@@ -133,31 +140,39 @@ Rectangle {
         highlightMoveDuration: 350; highlightMoveVelocity: -1
         flickDeceleration: 1500; maximumFlickVelocity: 4000
         onDraggingChanged: root.holdUntil = Date.now() + 4000
-        delegate: Text {
+        // la riga sta in un contenitore largo quanto la lista: la ListView
+        // mette lei la x dei delegati, e il testo centrato non lo sarebbe
+        delegate: Item {
             id: row
             required property int index
             required property var modelData
             readonly property bool now: index === root.cur
-            width: list.width / 1.06                             // la riga in corso cresce senza uscire a destra
-            text: modelData.text
-            color: now ? Theme.wa(1) : Theme.wa(index < root.cur ? 0.35 : 0.55)
-            font.family: Theme.font; font.pixelSize: 14
-            font.weight: now ? Font.DemiBold : Font.Normal
-            lineHeight: 1.625
-            wrapMode: Text.Wrap
-            transformOrigin: Item.Left
-            scale: now ? 1.06 : 1
-            Behavior on color { ColorAnimation { duration: 250 } }
-            Behavior on scale { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+            width: list.width; height: line.height
+            Text {
+                id: line
+                width: row.width / root.grow                     // la riga in corso cresce senza uscire dai bordi
+                x: root.centered ? (row.width - width) / 2 : 0
+                horizontalAlignment: root.centered ? Text.AlignHCenter : Text.AlignLeft
+                text: row.modelData.text
+                color: row.now ? Theme.wa(1) : Theme.wa(row.index < root.cur ? 0.35 : 0.55)
+                font.family: Theme.font; font.pixelSize: root.fontSize
+                font.weight: row.now ? Font.DemiBold : Font.Normal
+                lineHeight: root.leading
+                wrapMode: Text.Wrap
+                transformOrigin: root.centered ? Item.Center : Item.Left
+                scale: row.now ? root.grow : 1
+                Behavior on color { ColorAnimation { duration: 250 } }
+                Behavior on scale { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+            }
             TapHandler {
                 onTapped: { root.holdUntil = 0; Player.seek(row.modelData.t) }
             }
         }
     }
     Text {
-        anchors.horizontalCenter: parent.horizontalCenter; y: 16
+        anchors.horizontalCenter: parent.horizontalCenter; y: root.centered ? (root.height - height) / 2 : 16
         visible: root.state_ !== 2
         text: root.state_ === 1 ? Tr.t("common.loading") : Tr.t("player.lyricsNone")
-        color: Theme.silverA(0.5); font.family: Theme.font; font.pixelSize: 14
+        color: Theme.silverA(0.5); font.family: Theme.font; font.pixelSize: root.centered ? Math.round(root.fontSize * 0.7) : 14
     }
 }

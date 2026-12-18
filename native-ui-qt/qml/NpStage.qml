@@ -2,7 +2,8 @@
 // the VU meters on, the two meters large and centred with only the track's
 // title, artist and progress below; with the VU meters off and an animation
 // chosen, that animation over the whole screen: the same scene as in the
-// panel, only larger.
+// panel, only larger; with the lyrics in the panel, the lyrics alone, large
+// and centred, following the playback like a karaoke screen.
 //
 // It lives inside NowPlaying (it slides with it) and covers it; while it is
 // open NowPlaying hides its own meters and animation, so only one of each
@@ -14,7 +15,7 @@ import Hifi.Ui
 
 Item {
     id: root
-    property string mode: ""                     // "" closed, "vu", "anim"
+    property string mode: ""                     // "" closed, "vu", "anim", "lyrics"
     property string animKind: Player.npAnimation // the scene, for "anim"
     property real devScale: 1
     property bool shown: false                   // on screen (NowPlaying shown and this open)
@@ -61,8 +62,9 @@ Item {
             color: Theme.gold; font.family: Theme.font; font.pixelSize: 17
         }
         Text {
-            visible: root.mode === "anim"
-            x: 80; width: parent.width - 160; y: parent.height - 44; height: 24
+            visible: root.mode === "anim" || root.mode === "lyrics"
+            // above the progress bar under the lyrics, at the bottom under a scene
+            x: 80; width: parent.width - 160; y: parent.height - (root.mode === "lyrics" ? 80 : 44); height: 24
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
             // a radio: its station too (Player.stationName is only set for streams)
             text: {
@@ -80,9 +82,16 @@ Item {
         x: 40; y: 58; width: parent.width - 80; height: parent.height - 192
         visible: root.mode === "vu"; devScale: root.devScale
     }
+    // ── the lyrics ─────────────────────────────────────────────────────────
+    Lyrics {
+        x: 48; y: 54; width: parent.width - 96; height: parent.height - 142
+        visible: root.mode === "lyrics"; active: root.shown && root.mode === "lyrics"
+        color: "transparent"
+        fontSize: 30; centered: true; grow: 1.14; leading: 1.5
+    }
     // progress: outside the layer, it changes twice a second
     Item {
-        visible: root.mode === "vu"
+        visible: root.mode === "vu" || root.mode === "lyrics"
         x: 112; y: parent.height - 48; width: parent.width - 224; height: 24
         Text { x: -80; width: 68; height: parent.height; horizontalAlignment: Text.AlignRight; verticalAlignment: Text.AlignVCenter
                text: root.fmt(Player.elapsed); color: Theme.silverA(0.7); font.family: Theme.mono; font.pixelSize: 13 }

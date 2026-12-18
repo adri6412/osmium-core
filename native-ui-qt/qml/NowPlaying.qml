@@ -18,12 +18,16 @@ Item {
     readonly property bool animChosen: Player.npAnimation !== "" && Player.npAnimation !== "none"   // built in or from the store
     readonly property bool effAnim: viewVu && !Player.vuEnabled && animChosen
     property bool shown: false                         // a video (VU attivi solo qui)
-    // Full screen (NpStage), from the button next to the clock: the meters
-    // when they are on, else the chosen animation; nothing when neither.
+    // the box shows the lyrics: chosen, or nothing else to show there
+    readonly property bool lyricsView: !effVu && !effAnim
+    // Full screen (NpStage), from the button next to the clock: the lyrics
+    // when the box shows them (a full-screen karaoke), else the meters when
+    // they are on, else the chosen animation; nothing when neither.
     // The CD changer's albums view opens it on the changer (openStage), what-
     // ever the owner chose here: until it closes, that is its animation.
     property string stageAnim: ""
     readonly property string stageMode: stageAnim !== "" ? "anim"
+                                      : lyricsView ? "lyrics"
                                       : Player.vuEnabled ? (Player.isOwn ? "vu" : "") : (animChosen ? "anim" : "")
     property bool stageOpen: false
     onStageOpenChanged: if (!stageOpen) stageAnim = ""
@@ -497,7 +501,8 @@ Item {
     // ─── testi (nello strato: non si muovono da soli) ──────────────────────
     Lyrics {
         x: root.boxX; y: root.boxY; width: root.boxW; height: root.boxH
-        visible: !root.effVu && !root.effAnim; active: root.shown && !root.effVu && !root.effAnim
+        // idle while the full-screen stage shows its own, large copy
+        visible: root.lyricsView; active: root.shown && root.lyricsView && !root.staged
     }
     }   // fine dello strato statico
 
@@ -539,5 +544,5 @@ Item {
     // the meters run for the VU panels, and for the cassette deck's level
     // meters, here or at full screen (only our own DAC has levels)
     Binding { target: Vu; property: "active"; value: root.shown && Player.isOwn && (root.effVu || (root.staged && root.stageMode === "vu")
-                                                     || ((root.effAnim || root.staged) && Player.npAnimation === "cassette" && root.stageAnim === "")) }
+                                                     || ((root.effAnim || (root.staged && root.stageMode === "anim")) && Player.npAnimation === "cassette" && root.stageAnim === "")) }
 }
