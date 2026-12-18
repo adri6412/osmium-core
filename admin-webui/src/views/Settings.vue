@@ -1180,11 +1180,26 @@ async function setRoon(enabled) {
   if (r.ok && r.data.success !== false) say(bodyMsg(r, ''));
   else say(bodyMsg(r, t('settings.roon.failed')), true);
 }
+// The Roon extension inside api_server: lets the device's own screen browse
+// the Roon library. It needs to know which Roon zone this device is.
+const roonLink = computed(() => roon.link || {});
+async function setRoonZone(zone) {
+  roon.busy = true;
+  const r = await api.sysPost('roon_zone', { zone });
+  roon.busy = false;
+  if (r.ok && r.data) Object.assign(roon, r.data);
+  else say(bodyMsg(r, t('settings.roon.zoneFailed')), true);
+  loadRoon();
+}
 watch(open, (k) => {
   if (roonPoll) { clearInterval(roonPoll); roonPoll = null; }
   if (k !== 'roon') return;
   loadRoon();
-  roonPoll = setInterval(() => { if (roon.installing || (roon.enabled && !roon.running)) loadRoon(); }, 1500);
+  roonPoll = setInterval(() => {
+    const l = roon.link || {};
+    // keep looking until the extension is enabled in Roon and a zone is chosen
+    if (roon.installing || (roon.enabled && (!roon.running || (roon.library && (!l.connected || !l.zone))))) loadRoon();
+  }, 1500);
 }, { immediate: true });
 onUnmounted(() => { if (roonPoll) clearInterval(roonPoll); });
 
@@ -2492,6 +2507,21 @@ function drvStartPoll() {
         <p class="sub" v-if="roon.dsp_on && !roon.enabled">{{ t('settings.roon.dspOn') }}</p>
         <p class="sub" v-if="roon.error">{{ t('settings.roon.failed') }}</p>
         <p class="sub" v-if="roon.enabled && roon.running">{{ t('settings.roon.howTo') }}</p>
+        <template v-if="roon.enabled && roon.running && roon.library">
+          <p class="sub" style="margin-top: 14px;">{{ t('settings.roon.libraryTitle') }}</p>
+          <p class="sub" v-if="!roonLink.connected">{{ t(roonLink.waiting ? 'settings.roon.extAuthorize' : 'settings.roon.extSearching') }}</p>
+          <template v-else>
+            <p class="sub muted">{{ t('settings.roon.server') }}: {{ roonLink.core }}</p>
+            <p class="sub" v-if="!(roonLink.zones || []).length">{{ t('settings.roon.zoneNone') }}</p>
+            <div class="between item" v-else>
+              <span>{{ t('settings.roon.zoneHelp') }}</span>
+              <select :value="roonLink.zone" :disabled="roon.busy" @change="setRoonZone($event.target.value)">
+                <option value="" disabled>{{ t('settings.roon.zonePick') }}</option>
+                <option v-for="z in roonLink.zones" :key="z.id" :value="z.id">{{ z.name }}</option>
+              </select>
+            </div>
+          </template>
+        </template>
         <p class="sub">{{ t('settings.roon.oneAtATime') }}</p>
         <p class="sub muted" v-if="roon.version">{{ t('settings.roon.version') }}: {{ roon.version }}</p>
         <p class="sub muted">{{ t('settings.roon.download') }}</p>

@@ -1281,6 +1281,7 @@ _AUTH_ROUTES = {
     ('/api/system/player_enabled', 'POST'): '/player_enabled',
     ('/api/system/roon', 'GET'): '/roon/status',
     ('/api/system/roon', 'POST'): '/roon/enable',
+    ('/api/system/roon_zone', 'POST'): '/roon/zone',
     ('/api/system/ui_resolution', 'GET'): '/ui_resolution',
     ('/api/system/ui_resolution', 'POST'): '/ui_resolution',
     ('/api/system/ui_screens', 'GET'): '/ui_screens',
