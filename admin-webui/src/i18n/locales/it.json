@@ -639,7 +639,7 @@
       "zoneNone": "Ancora nessuna zona: abilita prima questo dispositivo in Roon, in Impostazioni → Audio.",
       "zonePick": "Scegli…",
       "zoneFailed": "Non è stato possibile salvare la zona.",
-      "oneAtATime": "Roon e il player Osmium usano lo stesso DAC: suona uno alla volta, e avviarne uno mette in pausa l'altro. Equalizzatore e multiroom non valgono per la musica suonata da Roon.",
+      "oneAtATime": "Roon e il player Osmium usano lo stesso DAC: suona uno alla volta, e avviarne uno mette in pausa l'altro. Il multiroom non vale per la musica suonata da Roon.",
       "dspOn": "Il DSP è acceso e tiene occupato il DAC: spegnilo per usare Roon.",
       "failed": "Non è stato possibile scaricare o avviare Roon Bridge. Controlla la connessione a internet e riprova.",
       "unavailable": "Roon non è disponibile su questo dispositivo.",
