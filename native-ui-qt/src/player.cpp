@@ -776,13 +776,16 @@ void Player::derive() {
         // Roon's stream: the track's own format and what Roon did to it stay in
         // Roon. The lights and the chip say what the DAC is fed (the kernel's
         // hw_params, via /roon/now); BitPerfect is never claimed.
+        // The bit depth there is the container the Bridge opened, not the
+        // music's: a card with no packed 24-bit format gets S32_LE for a
+        // 16-bit track. So it is neither shown nor counted as Hi-Res — only
+        // the sample rate (above 48 kHz) or DSD is.
         const bool dsd = m_roonOutKind == "dsd", pcm = m_roonOutKind == "pcm";
         m_qPcm = pcm; m_qDsd = dsd;
-        m_qHires = dsd || (pcm && (m_roonOutRate > 44100 || m_roonOutBits > 16));
+        m_qHires = dsd || (pcm && m_roonOutRate > 48000);
         if (dsd) m_chip = m_roonOutDsd.isEmpty() ? QStringLiteral("DSD") : m_roonOutDsd;
         else if (pcm) {
             m_chip = QStringLiteral("PCM");
-            if (m_roonOutBits) m_chip += QString(" · %1bit").arg(m_roonOutBits);
             if (m_roonOutRate) m_chip += QString(" · %1kHz").arg((int)(m_roonOutRate / 1000.0 + 0.5));
         } else m_chip.clear();
         if (m_ledMode != 0 || m_volumeFixed != m_roonVolFixed) { m_ledMode = 0; m_volumeFixed = m_roonVolFixed; emit modeChanged(); }
