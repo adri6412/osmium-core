@@ -11890,7 +11890,18 @@ def get_roon_status():
 
 def get_roon_now():
     link = _roon_link
-    return link.now() if link is not None else {'active': False, 'linked': False}
+    if link is None:
+        return {'active': False, 'linked': False}
+    now = link.now()
+    # the format lights: what the DAC is really fed (the kernel's word)
+    now['output'] = hifi_signal_path.roon_format() if now.get('active') else None
+    return now
+
+def get_roon_signal_path():
+    link = _roon_link
+    if link is None:
+        return {'success': False}
+    return dict(hifi_signal_path.describe_roon(link.status(), link.now()), success=True)
 
 def set_roon_zone(output_id):
     link = _roon_link
@@ -12252,6 +12263,12 @@ def api_set_system_tweaks():
 def api_signal_path():
     a = request.args
     flag = lambda k: a.get(k) in ('1', 'true')
+    if a.get('source') == 'roon':
+        try:
+            return jsonify(get_roon_signal_path())
+        except Exception:
+            log.exception("signal_path (roon) failed")
+            return jsonify({'success': False})
     try:
         main = _sq_load()
     except Exception:

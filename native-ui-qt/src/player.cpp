@@ -441,6 +441,7 @@ void Player::pollRoon() {
             // back to Lyrion: its next status differs from what is shown and repaints everything
             m_roon = false;
             m_playing = false; m_artKey.clear(); m_roonVolFixed = false;
+            m_roonOutKind.clear(); m_roonOutDsd.clear(); m_roonOutBits = m_roonOutRate = 0;
             m_wantNow = true;
             derive();
             emit sourceChanged();
@@ -460,9 +461,14 @@ void Player::pollRoon() {
         const QString rep = S(r, "repeat");
         const int repeat = rep == "one" ? 1 : rep == "all" ? 2 : 0;
         const QString art = S(r, "image");
+        const QVariantMap o = r.value("output").toMap();           // empty while the DAC is closed
+        const QString oKind = S(o, "kind"), oDsd = S(o, "dsd");
+        const int oBits = o.value("bits").toInt(), oRate = o.value("rate").toInt();
+        const bool fmt = oKind != m_roonOutKind || oDsd != m_roonOutDsd || oBits != m_roonOutBits || oRate != m_roonOutRate;
+        m_roonOutKind = oKind; m_roonOutDsd = oDsd; m_roonOutBits = oBits; m_roonOutRate = oRate;
 
         const bool track = title != m_title || artist != m_artist || album != m_album;
-        const bool meta = entering || track || !m_id.isEmpty() || !m_type.isEmpty();
+        const bool meta = entering || track || fmt || !m_id.isEmpty() || !m_type.isEmpty();
         const bool prog = entering || std::fabs(elapsed - m_elapsed) > 1.5 || std::fabs(duration - m_duration) > 0.4;
         const bool ctl = entering || playing != m_playing || volume != m_volume || muted != m_muted || shuffle != m_shuffle ||
                          repeat != m_repeat || volFixed != m_roonVolFixed;
@@ -767,9 +773,18 @@ void Player::pollSignalPath() {
 // ─── stato derivato (useLyrionPlayer.js / app.c derive()) ──────────────────
 void Player::derive() {
     if (m_roon) {
-        // Roon's stream: nothing here knows its format or what Roon did to it
-        m_qPcm = m_qHires = m_qDsd = false;
-        m_chip.clear();
+        // Roon's stream: the track's own format and what Roon did to it stay in
+        // Roon. The lights and the chip say what the DAC is fed (the kernel's
+        // hw_params, via /roon/now); BitPerfect is never claimed.
+        const bool dsd = m_roonOutKind == "dsd", pcm = m_roonOutKind == "pcm";
+        m_qPcm = pcm; m_qDsd = dsd;
+        m_qHires = dsd || (pcm && (m_roonOutRate > 44100 || m_roonOutBits > 16));
+        if (dsd) m_chip = m_roonOutDsd.isEmpty() ? QStringLiteral("DSD") : m_roonOutDsd;
+        else if (pcm) {
+            m_chip = QStringLiteral("PCM");
+            if (m_roonOutBits) m_chip += QString(" · %1bit").arg(m_roonOutBits);
+            if (m_roonOutRate) m_chip += QString(" · %1kHz").arg((int)(m_roonOutRate / 1000.0 + 0.5));
+        } else m_chip.clear();
         if (m_ledMode != 0 || m_volumeFixed != m_roonVolFixed) { m_ledMode = 0; m_volumeFixed = m_roonVolFixed; emit modeChanged(); }
         return;
     }
@@ -885,6 +900,7 @@ void Player::cmd(const QVariantList &params) {
     Api::instance()->lmsRequest(m_playerId, params, [this](bool, const QVariant &, int) { m_wantNow = true; }, 8000);
 }
 void Player::refresh() { m_wantNow = true; }
+void Player::stopPlayback() { if (m_roon) roonControl("stop"); else cmd({"stop"}); }
 
 void Player::play(bool on) {
     if (m_roon) {

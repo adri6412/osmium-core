@@ -219,6 +219,7 @@ public:
     // The server's players for the picker: cb(ok, [{id, name, isOwn, connected}])
     Q_INVOKABLE void players(const QJSValue &cb);
     Q_INVOKABLE void cmd(const QVariantList &params);
+    Q_INVOKABLE void stopPlayback();                 // the remote's stop key: Lyrion or Roon
     bool holdStarts() const { return m_holdStarts; }
     void setHoldStarts(bool on) { if (on != m_holdStarts) { m_holdStarts = on; emit holdStartsChanged(); } }
     // Interrogazione con risposta: cb(ok, result) dove result e' `result` del JSON-RPC.
@@ -294,6 +295,9 @@ private:
 
     bool m_connected = false;
     bool m_roon = false, m_roonLinked = false, m_roonInFlight = false, m_roonVolFixed = false;
+    // what the DAC is fed while Roon plays (/roon/now "output"): "pcm", "dsd" or empty
+    QString m_roonOutKind, m_roonOutDsd;
+    int m_roonOutBits = 0, m_roonOutRate = 0;
     qint64 m_lastRoon = 0;
     // diagnostica del mancato collegamento (vedi le proprietà omonime); parte
     // "server raggiungibile" per non lampeggiare all'avvio prima della risposta

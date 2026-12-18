@@ -286,7 +286,7 @@ Item {
         // polled on the selected player, not on our own (#101)
         mode: Player.ledMode
         onOpenSetting: (which) => root.openPlaybackSetting(which)
-        onOpenPath: if (Player.source !== "roon") root.openSignalPath()
+        onOpenPath: root.openSignalPath()
     }
 
     // ─── colonna di destra ─────────────────────────────────────────────────

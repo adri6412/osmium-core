@@ -1193,6 +1193,7 @@ async function setRoonZone(zone) {
 }
 watch(open, (k) => {
   if (roonPoll) { clearInterval(roonPoll); roonPoll = null; }
+  if (k === 'audioAdvanced') loadRoon();    // its note on conversions and Roon
   if (k !== 'roon') return;
   loadRoon();
   roonPoll = setInterval(() => {
@@ -2351,6 +2352,7 @@ function drvStartPoll() {
         <!-- Every PCM track turned into DSD by Lyrion on its way to this player. -->
         <div v-if="sq.pcm2dsd" style="margin-top: 18px; padding: 16px 0; border-top: 1px solid rgba(255,255,255,0.1); border-bottom: 1px solid rgba(255,255,255,0.1);">
           <p class="sub">{{ t('settings.pcm2dsd.title') }}</p>
+          <p class="muted" v-if="roon.enabled">{{ t('settings.roon.convertNote') }}</p>
           <Pcm2Dsd :mode="sq.conf.pcm2dsd" :filter="sq.conf.pcm2dsd_filter" :upsample="sq.conf.upsample"
                    :upsample-cap="sq.conf.upsample_cap" :output-rate="sq.output_rate"
                    :state="sq.pcm2dsd.state" :upsample-state="sq.pcm2dsd.upsample.state"

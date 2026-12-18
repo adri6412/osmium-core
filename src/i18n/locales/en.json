@@ -571,6 +571,16 @@
       "hwNative": "{dsd} native · {rate}",
       "hwDop": "{dsd} via DoP · PCM {rate}",
       "hwPcm": "PCM · {bits} bit · {rate}",
+      "roon": {
+        "server": "Roon Server",
+        "inRoon": "Format and processing: see the signal path in the Roon app",
+        "bridge": "Roon Bridge on this device",
+        "asIs": "Passes on what Roon sends, unchanged",
+        "volumeRoon": "Volume set from Roon",
+        "volumeFixed": "Fixed volume",
+        "vTitle": "Played by Roon",
+        "v": "Osmium hands Roon's stream to the DAC untouched. What Roon did to it before is shown in the Roon app."
+      },
       "conn": {
         "usb": "USB connection",
         "hdmi": "HDMI connection",
@@ -1086,6 +1096,7 @@
       "zoneHelp": "Which Roon zone is this device? The music you choose from this screen plays there.",
       "zoneNone": "No zones yet: first enable this device in Roon under Settings → Audio.",
       "oneAtATime": "Roon and the Osmium player share the same DAC: one plays at a time, and starting one pauses the other. Multiroom does not apply to music played from Roon.",
+      "convertNote": "These conversions apply to music played through Lyrion. For Roon, set upsampling and DSD in the Roon app (device setup and DSP).",
       "dspOn": "The DSP is on and keeps the DAC busy: turn it off to use Roon.",
       "failed": "Roon Bridge could not be downloaded or started. Check the internet connection and try again.",
       "unavailable": "Roon is not available on this device.",

@@ -1570,6 +1570,8 @@ Item {
         if (dsdOk && !tooSlow) tc.push(cell(Tr.t("settings.convert.dsd"), pre + "dsd", top === "dsd", "conv_top", { hh: 44 }))
         grid(tc)
         help("settings.convert.help", 12)
+        // Roon does its own upsampling / DSD: nothing chosen here reaches its stream
+        if (cfg.roon && cfg.roon.enabled && !external) note(Tr.t("settings.roon.convertNote"), "dark", "info", 12)
         if (dsdOk && tooSlow && top !== "dsd") note(Tr.t("settings.pcm2dsd.tooSlow"), "dark", "info")
         else if (!dsdOk && caps.why === "noServerTools" && top !== "dsd") note(Tr.t("settings.pcm2dsd.why.noServerTools"), "dark", "info")
 

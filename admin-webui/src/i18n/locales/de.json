@@ -639,6 +639,7 @@
       "zonePick": "Auswählen…",
       "zoneFailed": "Die Zone konnte nicht gespeichert werden.",
       "oneAtATime": "Roon und der Osmium-Player teilen sich denselben DAC: Es spielt immer nur einer, und der Start des einen pausiert den anderen. Multiroom gilt nicht für Musik aus Roon.",
+      "convertNote": "Diese Umwandlungen gelten für Musik, die über Lyrion gespielt wird. Für Roon werden Upsampling und DSD in der Roon-App eingestellt (Geräteeinrichtung und DSP).",
       "dspOn": "Der DSP ist an und belegt den DAC: Schalte ihn aus, um Roon zu nutzen.",
       "failed": "Roon Bridge konnte nicht heruntergeladen oder gestartet werden. Prüfe die Internetverbindung und versuche es erneut.",
       "unavailable": "Roon ist auf diesem Gerät nicht verfügbar.",

@@ -419,7 +419,7 @@ Item {
         case "playPause": if (!changerTakesPlay()) Player.togglePlay(); return
         case "play": if (!changerTakesPlay()) Player.play(true); return
         case "pause": Player.play(false); return
-        case "stop": Player.cmd(["stop"]); return
+        case "stop": Player.stopPlayback(); return
         case "next": skipTrack(1); return
         case "prev": skipTrack(-1); return
         case "forward": Player.seek(Player.elapsed + 30); return
