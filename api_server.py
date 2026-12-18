@@ -34,6 +34,7 @@ import hifi_signal_path
 import hifi_system_tweaks as stw
 import hifi_diskguard
 import hifi_roon
+import hifi_roon_ext
 try:
     import hifi_recommend as rec
 except Exception:   # e.g. numpy missing on an old install: no Recommended, API still up
@@ -11821,10 +11822,100 @@ def api_set_player_enabled():
     data = request.get_json(silent=True) or {}
     return jsonify(set_player_enabled(bool(data.get('enabled'))))
 
+# ── Roon library in the kiosk: the extension link ──
+# One RoonLink lives in this process while the Roon switch is on. It pairs with
+# the Roon Server as an extension, browses its library for the kiosk and decides
+# who gets the DAC between Lyrion (squeezelite) and Roon (the Bridge).
+_roon_link = None
+_roon_link_lock = threading.Lock()
+
+def _roon_lms_playing():
+    mac = _own_player_mac()
+    if not mac:
+        return False
+    try:
+        return str((_lms_request(mac, ['mode', '?'], timeout=2) or {}).get('_mode', '')) == 'play'
+    except Exception:
+        return False
+
+def _roon_lms_pause():
+    mac = _own_player_mac()
+    if mac:
+        _lms_pause(mac)
+
+def _roon_dac_holder():
+    try:
+        card, _ = sq.parse_device(str(_sq_load().get('output') or ''))
+        return hifi_roon_ext.pcm_holder(card) if card else ''
+    except Exception:
+        return ''
+
+def _roon_machine_uid():
+    try:
+        with open('/etc/machine-id') as f:
+            return f.read().strip()[:12]
+    except Exception:
+        return ''
+
+def _roon_link_sync():
+    """Run the link exactly when the Roon switch is on (and the Roon API
+    library is in the image). Returns the live link or None."""
+    global _roon_link
+    with _roon_link_lock:
+        want = hifi_roon.enabled() and hifi_roon_ext.library_available()
+        if want and _roon_link is None:
+            _roon_link = hifi_roon_ext.RoonLink(
+                name=_current_player_name(), uid=_roon_machine_uid(),
+                lms_playing=_roon_lms_playing, lms_pause=_roon_lms_pause,
+                dac_holder=_roon_dac_holder)
+            _roon_link.start()
+        elif not want and _roon_link is not None:
+            link, _roon_link = _roon_link, None
+            threading.Thread(target=link.stop, daemon=True, name='roon-link-stop').start()
+        return _roon_link
+
+def _roon_fail(code):
+    key = 'roon.' + code
+    return {'ok': False, 'success': False, 'code': key, 'message': _t(key, _lang())}
+
 def get_roon_status():
     st = hifi_roon.status()
     st['dsp_on'] = _read_dsp_state()['enabled']
+    st['library'] = hifi_roon_ext.library_available()
+    link = _roon_link
+    st['link'] = link.status() if link is not None else {
+        'connected': False, 'found': False, 'waiting': False, 'core': '',
+        'zones': [], 'zone': '', 'zone_name': ''}
     return st
+
+def get_roon_now():
+    link = _roon_link
+    return link.now() if link is not None else {'active': False}
+
+def set_roon_zone(output_id):
+    link = _roon_link
+    if link is None or not link.set_zone(str(output_id or '')):
+        return dict(get_roon_status(), **_roon_fail('zoneFailed'))
+    return dict(get_roon_status(), success=True)
+
+def roon_browse(key, level, offset):
+    link = _roon_link
+    if link is None:
+        return _roon_fail('offline')
+    r = link.browse(key=str(key or ''), level=int(level or 0), offset=max(0, int(offset or 0)))
+    return r if r.get('ok') else _roon_fail(r.get('code') or 'offline')
+
+def roon_play(key, level):
+    link = _roon_link
+    if link is None:
+        return _roon_fail('offline')
+    r = link.play(str(key or ''), level=int(level or 0))
+    return {'ok': True, 'success': True} if r.get('ok') else _roon_fail(r.get('code') or 'notPlayable')
+
+def roon_control(action, value):
+    link = _roon_link
+    ok = bool(link is not None and link.control(str(action or ''), value))
+    return {'ok': ok, 'success': ok}
 
 def set_roon_enabled(enabled):
     """Turn Roon Bridge on or off. The first activation downloads the Bridge
@@ -11838,6 +11929,7 @@ def set_roon_enabled(enabled):
         if _read_dsp_state()['enabled']:
             return fail('roon.dspOn')
     ok, code = hifi_roon.set_enabled(enabled)
+    _roon_link_sync()
     if not ok:
         return fail('roon.unavailable' if code == 'unavailable' else 'roon.toggleFailed')
     st = get_roon_status()
@@ -11852,6 +11944,36 @@ def api_roon_status():
 def api_roon_enable():
     data = request.get_json(silent=True) or {}
     return jsonify(set_roon_enabled(bool(data.get('enabled'))))
+
+@app.route('/roon/now', methods=['GET'])
+def api_roon_now():
+    return jsonify(get_roon_now())
+
+@app.route('/roon/zone', methods=['POST'])
+def api_roon_zone():
+    data = request.get_json(silent=True) or {}
+    return jsonify(set_roon_zone(data.get('zone')))
+
+def _roon_int(value):
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+@app.route('/roon/browse', methods=['POST'])
+def api_roon_browse():
+    data = request.get_json(silent=True) or {}
+    return jsonify(roon_browse(data.get('key'), _roon_int(data.get('level')), _roon_int(data.get('offset'))))
+
+@app.route('/roon/play', methods=['POST'])
+def api_roon_play():
+    data = request.get_json(silent=True) or {}
+    return jsonify(roon_play(data.get('key'), _roon_int(data.get('level'))))
+
+@app.route('/roon/control', methods=['POST'])
+def api_roon_control():
+    data = request.get_json(silent=True) or {}
+    return jsonify(roon_control(data.get('action'), data.get('value')))
 
 @app.route('/ui_rotation', methods=['GET'])
 def api_ui_rotation():
@@ -12946,4 +13068,5 @@ if __name__ == '__main__':
     threading.Thread(target=_anim_store_background, daemon=True, name='anim-store').start()
     threading.Thread(target=_bt_autopair_background, daemon=True, name='bt-autopair').start()
     threading.Thread(target=_recommend_collector, daemon=True, name='recommend-plays').start()
+    threading.Thread(target=_roon_link_sync, daemon=True, name='roon-link-boot').start()
     app.run(host='127.0.0.1', port=8000, threaded=True)

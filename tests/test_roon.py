@@ -14,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -186,6 +187,9 @@ class ApiTests(RoonCase):
             mock.patch.object(api_server, '_read_dsp_state', lambda: dict(self.dsp)),
             mock.patch.object(api_server, '_update_in_progress', lambda: False),
             mock.patch.object(api_server, '_dsp_available', lambda: True),
+            # no real Roon discovery from a test run
+            mock.patch.object(api_server.hifi_roon_ext, 'library_available', lambda: False),
+            mock.patch.object(api_server, '_roon_link', None),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -242,6 +246,110 @@ class ApiTests(RoonCase):
         self.assertFalse(r['success'])
         self.assertEqual(r['code'], 'dsp.roonOn')
         self.assertTrue(r['message'])
+
+
+class FakeLink:
+    def __init__(self, **kw):
+        self.kw, self.started, self.stopped, self.zone = kw, False, False, ''
+
+    def start(self):
+        self.started = True
+
+    def stop(self):
+        self.stopped = True
+
+    def status(self):
+        return {'connected': True, 'found': True, 'waiting': False, 'core': 'Roon VM',
+                'zones': [{'id': 'o1', 'name': 'Osmium'}], 'zone': self.zone, 'zone_name': ''}
+
+    def set_zone(self, output_id):
+        if output_id != 'o1':
+            return False
+        self.zone = output_id
+        return True
+
+    def now(self):
+        return {'active': True, 'state': 'play', 'title': 'So What'}
+
+    def browse(self, key='', level=0, offset=0):
+        if key == 'gone':
+            return {'ok': False, 'code': 'stale'}
+        return {'ok': True, 'title': 'Roon', 'level': level, 'offset': offset, 'total': 1,
+                'items': [{'title': 'Library', 'key': '0:0', 'kind': 'list'}]}
+
+    def play(self, key, level=0):
+        return {'ok': True} if key == '3:1' else {'ok': False, 'code': 'notPlayable'}
+
+    def control(self, action, value=None):
+        return action == 'pause'
+
+
+class LibraryApiTests(ApiTests):
+    def setUp(self):
+        super().setUp()
+        for patcher in (
+            mock.patch.object(api_server.hifi_roon_ext, 'library_available', lambda: True),
+            mock.patch.object(api_server.hifi_roon_ext, 'RoonLink', FakeLink),
+            mock.patch.object(api_server, '_current_player_name', lambda: 'Salotto'),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def on(self):
+        hifi_roon._write_enabled(True)
+        return api_server._roon_link_sync()
+
+    def test_link_follows_the_switch(self):
+        self.assertIsNone(api_server._roon_link_sync())
+        link = self.on()
+        self.assertTrue(link.started)
+        self.assertEqual(link.kw['name'], 'Salotto')
+        self.assertIs(api_server._roon_link_sync(), link)       # one link, not one per call
+        r = self.client.post('/roon/enable', json={'enabled': False}).get_json()
+        self.assertTrue(r['success'])
+        self.assertIsNone(api_server._roon_link)
+        for _ in range(100):
+            if link.stopped:
+                break
+            time.sleep(0.02)
+        self.assertTrue(link.stopped)
+        self.assertFalse(r['link']['connected'])
+
+    def test_everything_answers_politely_with_roon_off(self):
+        self.assertEqual(self.client.get('/roon/now').get_json(), {'active': False})
+        r = self.client.post('/roon/browse', json={}).get_json()
+        self.assertEqual((r['ok'], r['code']), (False, 'roon.offline'))
+        self.assertTrue(r['message'])
+        self.assertFalse(self.client.post('/roon/play', json={'key': '3:1'}).get_json()['ok'])
+        self.assertFalse(self.client.post('/roon/control', json={'action': 'pause'}).get_json()['ok'])
+        self.assertFalse(self.client.post('/roon/zone', json={'zone': 'o1'}).get_json()['success'])
+
+    def test_status_carries_the_link(self):
+        self.on()
+        st = self.client.get('/roon/status').get_json()
+        self.assertTrue(st['library'])
+        self.assertEqual(st['link']['core'], 'Roon VM')
+
+    def test_zone(self):
+        self.on()
+        r = self.client.post('/roon/zone', json={'zone': 'nope'}).get_json()
+        self.assertEqual((r['success'], r['code']), (False, 'roon.zoneFailed'))
+        r = self.client.post('/roon/zone', json={'zone': 'o1'}).get_json()
+        self.assertTrue(r['success'])
+        self.assertEqual(r['link']['zone'], 'o1')
+
+    def test_browse_play_control_now(self):
+        self.on()
+        r = self.client.post('/roon/browse', json={'key': '', 'level': 0}).get_json()
+        self.assertEqual(r['items'][0]['title'], 'Library')
+        r = self.client.post('/roon/browse', json={'key': 'gone', 'level': 'x'}).get_json()
+        self.assertEqual(r['code'], 'roon.stale')
+        self.assertTrue(self.client.post('/roon/play', json={'key': '3:1', 'level': 3}).get_json()['ok'])
+        r = self.client.post('/roon/play', json={'key': 'bad'}).get_json()
+        self.assertEqual(r['code'], 'roon.notPlayable')
+        self.assertTrue(self.client.post('/roon/control', json={'action': 'pause'}).get_json()['ok'])
+        self.assertFalse(self.client.post('/roon/control', json={'action': 'x'}).get_json()['ok'])
+        self.assertEqual(self.client.get('/roon/now').get_json()['title'], 'So What')
 
 
 if __name__ == '__main__':
