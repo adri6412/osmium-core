@@ -190,11 +190,13 @@ Item {
         }
         Item {
             x: 180; width: 28; height: 28
+            visible: Player.source !== "roon"
             Icon { anchors.centerIn: parent; name: "list-music"; size: 16; color: Theme.silverA(0.5); pressColor: Theme.white; press: qTap.pressAnim; scale: qTap.tapScale }
             Tap { id: qTap; tap: 0.88; onClicked: root.openQueue() }
         }
         Item {
             x: 228; width: 28; height: 28
+            visible: Player.source !== "roon"
             Icon { anchors.centerIn: parent; name: "moon"; size: 16; color: Player.sleepSecs > 0 ? Theme.gold : Theme.silverA(0.5); pressColor: Theme.white; press: Player.sleepSecs > 0 ? 0 : slTap.pressAnim; scale: slTap.tapScale }
             Tap { id: slTap; tap: 0.88; onClicked: root.openSleep() }
         }

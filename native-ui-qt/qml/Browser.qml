@@ -34,7 +34,9 @@ Item {
     readonly property bool albumGridView: !isPage
                                && (view === LibraryModel.Albums || view === LibraryModel.NewMusic
                                    || view === LibraryModel.Recommended
-                                   || (view === LibraryModel.PluginItems && Library.pluginAlbumList))
+                                   || (view === LibraryModel.PluginItems && Library.pluginAlbumList && !inRoon))
+    // the Roon library: browsed like a plugin (cmd "roon"), served by our API
+    readonly property bool inRoon: view === LibraryModel.PluginItems && String(cur.p1) === "roon"
     property bool msearchOpen: false
     property string msearchTitle: ""
     property var msearchGo: []
@@ -264,6 +266,9 @@ Item {
         }
         // the CD player, if the plugin is installed (opened as a plugin item
         // with cmd "cdplayer", i.e. the home-menu `go` action ['cdplayer','items'])
+        // Roon, once the extension is paired and knows this unit's zone
+        if (Player.roonLinked)
+            out.push({ kind: "roon", label: "Roon", icon: "audio-lines", srvIcon: "", cmd: "roon" })
         if (root.cdAvailable)
             out.push({ kind: "cd", label: Tr.t("player.titles.cdPlayer"), icon: "disc", srvIcon: "", cmd: "cdplayer" })
         out.push({ kind: "radio", label: Tr.t("player.titles.radio"), icon: "radio", srvIcon: "", cmd: "" })
@@ -368,6 +373,24 @@ Item {
     // sourceTiles, not Tr.t bindings), so a runtime language change leaves them
     // stale: rebuild them when the UI language switches.
     Connections { target: Tr; function onLangChanged() { root.rebuildSources(root.lastApps) } }
+    Connections { target: Player; function onRoonLinkedChanged() { root.rebuildSources(root.lastApps) } }
+    // Roon forgot the list we asked for (its browse cursor is one per
+    // extension and the keys do not outlive it): start again from its top
+    Connections { target: Library; function onStateChanged() {
+        if (!root.inRoon || Library.state !== 3 || !Library.info || Library.info.code !== "roon.stale") return
+        for (var i = 0; i < root.nav.length; i++)
+            if (root.nav[i].view === LibraryModel.PluginItems && String(root.nav[i].p1) === "roon") break
+        if (i >= root.nav.length - 1) return                   // already at the top: the error stays
+        root.nav = root.nav.slice(0, i + 1)
+        root.navDir = -1
+        root.loadTop()
+    } }
+    function roonPlay(it) {
+        Api.post(Api.apiBase + "/roon/play", { key: it.id, level: Library.info.level || 0 }, function(ok, d) {
+            if (!ok || !d || !d.ok)
+                Ui.toast.say("alert-circle", (d && d.message) || Tr.t("player.connectionErrorTitle"))
+        })
+    }
 
     // ─── navigazione ───────────────────────────────────────────────────────
     function loadTop() {
@@ -775,6 +798,7 @@ Item {
     // le voci del menu per la riga `it` della vista corrente
     function ctxItems(row) {
         var it = Library.get(row), v = view, L = []
+        if (inRoon) return L                // queue, favourites, go to… are Lyrion's
         function q(type, mode) { return function() { playItem(type, it.id, mode) } }
         function queueItems(type) {
             L.push({ icon: "list-plus", label: Tr.t("player.addToQueue"), cb: q(type, "add") })
@@ -940,6 +964,11 @@ Item {
             if (onPlay && it.play && it.play.length) Player.cmd(it.play); else menuItemTap(it); break
         case LibraryModel.PluginItems: {
             var cmd = cur.p1
+            if (cmd === "roon") {
+                if (it.hasItems && !onPlay) goView(LibraryModel.PluginItems, it.text, "roon", (Library.info.level || 0) + "|" + it.id)
+                else roonPlay(it)
+                break
+            }
             // a db: library favorite is resolved to its real object (issue #125)
             if (cmd === "favorites" && dbFavKind(it.url) && dbFavAct(it, onPlay ? "load" : "open")) break
             if (!onPlay && it.hasInput) {          // nodo di ricerca del plugin: si chiede il testo
@@ -1320,6 +1349,7 @@ Item {
                                 if (m.kind === "favorites" && e.view === LibraryModel.PluginItems && String(e.p1) === "favorites") return c.navTap
                                 if (m.kind === "app" && e.view === LibraryModel.PluginItems && String(e.p1) === String(m.cmd)) return c.navTap
                                 if (m.kind === "cd" && e.view === LibraryModel.PluginItems && String(e.p1) === "cdplayer") return c.navTap
+                                if (m.kind === "roon" && e.view === LibraryModel.PluginItems && String(e.p1) === "roon") return c.navTap
                             }
                             return null
                         }
@@ -1639,7 +1669,8 @@ Item {
                         visible: Library.state === 3 && !root.isPage
                         x: list.x; y: list.y + 40; width: list.width; spacing: 12
                         Icon { anchors.horizontalCenter: parent.horizontalCenter; name: "alert-circle"; size: 40; color: Theme.red400 }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: Tr.t("player.connectionErrorTitle"); color: Theme.white; font.family: Theme.font; font.pixelSize: 16; font.bold: true }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                               text: (root.inRoon && Library.info && Library.info.message) || Tr.t("player.connectionErrorTitle"); color: Theme.white; font.family: Theme.font; font.pixelSize: 16; font.bold: true }
                     }
                     Text {
                         visible: Library.state === 2 && Library.count === 0 && !root.isPage && !root.curSvcNeedsLogin && !root.inRecommended

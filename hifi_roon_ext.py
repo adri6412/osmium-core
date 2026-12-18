@@ -344,8 +344,9 @@ class RoonLink:
         out = {'active': False, 'state': 'stop', 'title': '', 'artist': '', 'album': '',
                'image': '', 'elapsed': 0, 'duration': 0, 'volume': None, 'muted': False,
                'can_seek': False, 'can_prev': False, 'can_next': False,
-               'shuffle': False, 'repeat': 'off'}
+               'shuffle': False, 'repeat': 'off', 'linked': False}
         api = self._ready()
+        out['linked'] = api is not None and bool(self._output_id())
         zone = self._zone(api)
         if zone is None:
             return out
@@ -410,6 +411,8 @@ class RoonLink:
                 pct = max(0.0, min(100.0, float(value or 0)))
                 raw = vol['min'] + (vol['max'] - vol['min']) * pct / 100.0
                 api.change_volume_raw(out, int(round(raw)), 'absolute')
+            elif action == 'mute':
+                api.mute(out, bool(value))
             elif action == 'shuffle':
                 api.shuffle(out, bool(value))
             elif action == 'repeat':

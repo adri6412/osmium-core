@@ -28,9 +28,13 @@ Item {
     signal expandAlbum(int row, real x, real y, real size, string src)   // Cover Flow: the front cover opens
     // Album e novità a griglia come sempre; i menu di app/servizi (radio, app,
     // voci di plugin, menu Jive) ora anch'essi a tessere quadrate.
+    // the Roon library (PluginItems with the "roon" command): tiles and album
+    // cards like a streaming service, plain rows for a list of tracks; no
+    // Cover Flow nor CD changer, whose discs load through Lyrion
+    readonly property bool roon: view === LibraryModel.PluginItems && Library.pluginCmd === "roon"
     readonly property bool grid: view === LibraryModel.Albums || view === LibraryModel.NewMusic
                                || view === LibraryModel.Radios || view === LibraryModel.Apps
-                               || view === LibraryModel.PluginItems
+                               || (view === LibraryModel.PluginItems && !(roon && Library.pluginTrackList))
                                || view === LibraryModel.MenuHome || view === LibraryModel.Menu
                                || view === LibraryModel.Recommended
     // la libreria album/novità e le liste di album dentro un plugin (Qobuz,
@@ -41,9 +45,9 @@ Item {
                                     || (view === LibraryModel.PluginItems && Library.pluginAlbumList)
     // the albums as Cover Flow instead of the grid (Settings → Library, or
     // the button in the crumb bar)
-    readonly property bool coverflow: albumGrid && !!Ui.app && Ui.app.albumView === "coverflow"
+    readonly property bool coverflow: albumGrid && !roon && !!Ui.app && Ui.app.albumView === "coverflow"
     // ...or as the discs of the CD changer, to load and play (ChangerView)
-    readonly property bool changer: albumGrid && !!Ui.app && Ui.app.albumView === "changer"
+    readonly property bool changer: albumGrid && !roon && !!Ui.app && Ui.app.albumView === "changer"
     // menu di navigazione (radio, app, voci di plugin, menu Jive): NON sono
     // liste di album, quindi niente card quadrata con copertina ma la stessa
     // tessera larga (icona + etichetta) della home della libreria locale, così
@@ -140,6 +144,7 @@ Item {
         if (!icon) return false
         var s = String(icon)
         return s.indexOf("imageproxy") >= 0 || s.indexOf("/cover") >= 0 || s.indexOf("/music/") >= 0
+            || s.indexOf("/api/image/") >= 0                // a Roon cover
     }
     // Map a Lyrion menu-node glyph to an Osmium icon by a keyword in its path
     // (albums.png, artists.png, playlists.png…): language-independent, so it
@@ -286,7 +291,7 @@ Item {
                 Text {
                     x: 12 + row.iconW + 12; anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - (row.playBtn ? 48 : 12)
-                    text: row.text; elide: Text.ElideRight
+                    text: root.roon && row.sub !== "" ? row.text + "  ·  " + row.sub : row.text; elide: Text.ElideRight
                     color: Theme.white; font.family: Theme.font; font.pixelSize: 14
                 }
                 // il brano che cerca il proprio artista: righe con la seconda riga (album/artista) quando c'e'

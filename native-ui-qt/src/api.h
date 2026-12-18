@@ -43,6 +43,8 @@ public:
     Q_INVOKABLE QString imageUrl(const QString &icon) const {
         if (icon.isEmpty()) return QString();
         if (icon.startsWith("http")) {
+            // a Roon cover: served by the Roon Server itself, taken as it is
+            if (icon.contains(QLatin1String("/api/image/"))) return icon;
             int h = icon.indexOf("127.0.0.1");
             if (h < 0) h = icon.indexOf("localhost");
             if (h < 0) return QString();

@@ -240,9 +240,10 @@ Item {
         icon: root.viewVu ? "mic-2" : (Player.vuEnabled ? "vu-meter" : "disc-3"); iconSize: 18
         onClicked: root.toggleView()
     }
-    RoundButton { x: root.width - root.pad - 34 * 3 - 16; y: 14; width: 34; height: 34; icon: "list-music"; iconSize: 18; onClicked: root.openQueue() }
+    RoundButton { x: root.width - root.pad - 34 * 3 - 16; y: 14; width: 34; height: 34; icon: "list-music"; iconSize: 18; visible: Player.source !== "roon"; onClicked: root.openQueue() }   // Lyrion's queue: not Roon's
     RoundButton {
         x: root.width - root.pad - 34 * 2 - 8; y: 14; width: 34; height: 34; icon: "moon"; iconSize: 18
+        visible: Player.source !== "roon"          // Lyrion's sleep timer does not stop Roon
         bg: Player.sleepSecs > 0 ? Theme.goldA(0.3) : Theme.wa(0.10)
         bgPress: Player.sleepSecs > 0 ? Theme.goldA(0.3) : Theme.wa(0.20)
         fg: Player.sleepSecs > 0 ? Theme.gold : Theme.white
@@ -285,7 +286,7 @@ Item {
         // polled on the selected player, not on our own (#101)
         mode: Player.ledMode
         onOpenSetting: (which) => root.openPlaybackSetting(which)
-        onOpenPath: root.openSignalPath()
+        onOpenPath: if (Player.source !== "roon") root.openSignalPath()
     }
 
     // ─── colonna di destra ─────────────────────────────────────────────────

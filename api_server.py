@@ -11890,7 +11890,7 @@ def get_roon_status():
 
 def get_roon_now():
     link = _roon_link
-    return link.now() if link is not None else {'active': False}
+    return link.now() if link is not None else {'active': False, 'linked': False}
 
 def set_roon_zone(output_id):
     link = _roon_link

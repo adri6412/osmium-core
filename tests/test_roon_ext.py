@@ -92,6 +92,9 @@ class FakeApi:
     def change_volume_raw(self, output_id, value, method):
         self.calls.append(('volume', value))
 
+    def mute(self, output_id, mute=True):
+        self.calls.append(('mute', mute))
+
     def shuffle(self, output_id, on):
         self.calls.append(('shuffle', on))
 
@@ -397,6 +400,7 @@ class NowAndControlTests(LinkCase):
         self.assertTrue(now['can_seek'] and now['can_next'] and not now['can_prev'])
         self.assertEqual((now['shuffle'], now['repeat']), (True, 'one'))
         self.assertIn('img1', now['image'])
+        self.assertTrue(now['linked'])
 
     def test_fixed_volume_output_has_no_volume(self):
         link = self.link()
@@ -414,9 +418,10 @@ class NowAndControlTests(LinkCase):
         self.assertTrue(link.control('volume', 50))
         self.assertTrue(link.control('shuffle', True))
         self.assertTrue(link.control('repeat', 'all'))
+        self.assertTrue(link.control('mute', True))
         self.assertFalse(link.control('explode'))
         self.assertEqual(self.api.calls, ['play', 'pause', 'next', ('seek', 61), ('volume', 40),
-                                          ('shuffle', True), ('repeat', 'loop')])
+                                          ('shuffle', True), ('repeat', 'loop'), ('mute', True)])
 
     def test_resume_from_the_kiosk_takes_the_dac(self):
         link = self.link()

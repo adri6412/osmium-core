@@ -316,7 +316,7 @@ class LibraryApiTests(ApiTests):
         self.assertFalse(r['link']['connected'])
 
     def test_everything_answers_politely_with_roon_off(self):
-        self.assertEqual(self.client.get('/roon/now').get_json(), {'active': False})
+        self.assertEqual(self.client.get('/roon/now').get_json(), {'active': False, 'linked': False})
         r = self.client.post('/roon/browse', json={}).get_json()
         self.assertEqual((r['ok'], r['code']), (False, 'roon.offline'))
         self.assertTrue(r['message'])

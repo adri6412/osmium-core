@@ -43,6 +43,9 @@ class LibraryModel : public QAbstractListModel {
     // rows are containers with cover art): the browser then offers Cover Flow
     // and the CD changer for it, exactly like the local library.
     Q_PROPERTY(bool pluginAlbumList READ pluginAlbumList NOTIFY stateChanged)
+    // Roon only: most rows of this list play when tapped (the tracks of an
+    // album, of a playlist), so it reads better as rows than as tiles
+    Q_PROPERTY(bool pluginTrackList READ pluginTrackList NOTIFY stateChanged)
     // the Lyrion command of the current PluginItems view (the view's p1): what a
     // plugin album's play/add needs as `[cmd, "playlist", …, "item_id:"+id]`, so
     // Cover Flow and the CD changer can load a plugin album by cmd + item.
@@ -81,6 +84,7 @@ public:
     int seq() const { return m_seq; }
     int rev() const { return m_rev; }
     bool pluginAlbumList() const { return m_pluginAlbumList; }
+    bool pluginTrackList() const { return m_pluginTrackList; }
     QString pluginCmd() const { return m_pluginCmd; }
     QVariantMap info() const { return m_info; }
     QString filter() const { return m_filter; }
@@ -112,6 +116,7 @@ signals:
 private:
     void parse(int view, const QString &cmd, const QVariantMap &result);
     void requestRecommended(int seq);
+    void requestRoon(int seq, const QString &key, int level, int offset);
     void applyOrderFilter();
     void bumpRev() { m_rev++; emit revChanged(); }
     static QString fold(const QString &s);
@@ -119,6 +124,7 @@ private:
     QVector<int> m_order;
     int m_state = 0, m_view = 0, m_seq = 0, m_rev = 0;
     bool m_pluginAlbumList = false; // see the pluginAlbumList property
+    bool m_pluginTrackList = false; // see the pluginTrackList property
     QString m_pluginCmd;            // the current PluginItems view's command (p1)
     QVariantMap m_info;             // see the info property
     bool m_serverOrder = false;     // keep Lyrion's order (sort:new, search results)
