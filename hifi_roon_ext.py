@@ -62,6 +62,19 @@ def _discover(core_id):
         finder.stop()
 
 
+def _refill_zones(api):
+    """roonapi 0.1.6, started with a token and without waiting, can end up with
+    an empty zone table for good: its one-off fetch, sent before the socket is
+    up, comes back empty seconds later and overwrites what the subscription
+    had delivered meanwhile. Ask again."""
+    try:
+        zones = api._get_zones()
+        if zones:
+            api._zones.update(zones)
+    except Exception:
+        log.exception("could not read the Roon zones")
+
+
 def pcm_holder(card, proc_asound='/proc/asound'):
     """Name of the process holding a playback stream of ALSA card `card` open
     ('squeezelite', 'RAATServer', ...), or '' when the card is free."""
@@ -118,6 +131,9 @@ class RoonLink:
         self._api = None
         self._lock = threading.RLock()          # _api, _cfg, _last
         self._browse_lock = threading.Lock()    # Roon's browse session is one cursor
+        self._next_refill = 0.0
+        self._refill = _refill_zones
+        self._opened = None                     # (key, level, list level) of the last row opened
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread = None
@@ -222,6 +238,10 @@ class RoonLink:
                 self._cfg.update(token=token, core_id=core_id)
                 self._save()
             log.info("paired with Roon Server %s", api.core_name)
+        out = self._output_id()
+        if out and now >= self._next_refill and out in (api.outputs or {}) and api.zone_by_output_id(out) is None:
+            self._next_refill = now + 5.0
+            self._refill(api)
         self._arbitrate()
 
     # ---- zone ----
@@ -307,7 +327,9 @@ class RoonLink:
                 if self._playing(zone):
                     # events still in flight say "playing": they are not a new start
                     self._deaf_until = time.monotonic() + 3.0
-                    self._transport(api, 'pause')
+                    # stop, not pause: a paused Roon Bridge keeps the device
+                    # for 5 s more, a stopped one lets go at once
+                    self._transport(api, 'stop')
 
     def _transport(self, api, control):
         try:
@@ -428,22 +450,32 @@ class RoonLink:
 
     # ---- browse ----
 
+    # Roon's browse session is one cursor per extension, and row keys are only
+    # good for the copy of a list they came with: pop_all, refresh_list and
+    # opening a row hand out new keys, while popping back to a list keeps its
+    # old ones. So the cursor is only ever moved with pop_levels (0 = "where am
+    # I"), and a list is re-keyed only when the kiosk is about to get it afresh.
+
     def _browse(self, api, **opts):
         opts.update(hierarchy='browse', zone_or_output_id=self._output_id())
-        return api.browse_browse(opts) or {}
+        r = api.browse_browse(opts)
+        return r if isinstance(r, dict) else {}     # errors come as a bare string ("… InvalidItemKey")
 
-    def _goto(self, api, level):
-        """Bring Roon's browse cursor back to list `level` (0 = the root) and
-        return that list's header, or None when the session is gone."""
-        if level <= 0:
-            r = self._browse(api, pop_all=True)
-        else:
-            cur = (self._browse(api, refresh_list=True).get('list') or {}).get('level')
-            if cur is None or cur < level:
-                return None
-            r = self._browse(api, pop_levels=cur - level) if cur > level else self._browse(api, refresh_list=True)
+    @staticmethod
+    def _list(r):
         lst = r.get('list')
         return lst if r.get('action') == 'list' and lst is not None else None
+
+    def _goto(self, api, level):
+        """Bring Roon's browse cursor back to list `level` without touching
+        that list's keys; its header, or None when the session is gone."""
+        lst = self._list(self._browse(api, pop_levels=0))
+        cur = None if lst is None else int(lst.get('level') or 0)
+        if cur is None or cur < level:
+            return None
+        if cur > level:
+            lst = self._list(self._browse(api, pop_levels=cur - level))
+        return lst
 
     def _rows(self, api, offset, count):
         r = api.browse_load({'hierarchy': 'browse', 'offset': offset, 'count': count}) or {}
@@ -472,10 +504,17 @@ class RoonLink:
         count = max(1, min(200, int(count or PAGE)))
         with self._browse_lock:
             try:
-                lst = self._goto(api, level)
-                if lst is not None and key:
-                    r = self._browse(api, item_key=key)
-                    lst = r.get('list') if r.get('action') == 'list' else None
+                lst = None
+                if not key and level == 0:
+                    self._opened = None
+                    lst = self._list(self._browse(api, pop_all=True))
+                elif key and offset and self._opened and self._opened[:2] == (key, level):
+                    lst = self._goto(api, self._opened[2])      # a further page of the list just opened
+                if lst is None and (key or level):
+                    lst = self._goto(api, level)
+                    if lst is not None and key:
+                        lst = self._list(self._browse(api, item_key=key))
+                        self._opened = None if lst is None else (key, level, int(lst.get('level') or 0))
                 if lst is None:
                     return {'ok': False, 'code': 'stale'}
                 return {'ok': True, 'title': lst.get('title') or '', 'subtitle': lst.get('subtitle') or '',
@@ -499,14 +538,21 @@ class RoonLink:
                 if self._goto(api, level) is None:
                     return {'ok': False, 'code': 'stale'}
                 self._free_dac_for_roon()
-                done = False
+                done, firing = False, False
                 for _ in range(3):              # row → its actions → "Play Now"
                     r = self._browse(api, item_key=key)
-                    if r.get('action') != 'list':
-                        done = not r.get('is_error')    # an action ran: Roon answers message/none
+                    if firing:                  # Roon answers with the list it fell back to, or a message
+                        done = bool(r) and not r.get('is_error')
+                        break
+                    lst = self._list(r)
+                    if lst is None:
                         break
                     rows = self._rows(api, 0, 20)
-                    step = next((x for x in rows if x['kind'] in ('action', 'play') and x['key']), None)
+                    if lst.get('hint') == 'action_list':
+                        step = next((x for x in rows if x['kind'] == 'action' and x['key']), None)
+                        firing = True
+                    else:                       # an album, a playlist…: its "Play …" row comes first
+                        step = next((x for x in rows[:3] if x['kind'] == 'play' and x['key']), None)
                     if step is None:
                         break
                     key = step['key']

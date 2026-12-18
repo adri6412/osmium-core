@@ -48,7 +48,8 @@ class FakeApi:
                         OTHER: {'display_name': 'Kitchen', 'zone_id': 'z2'}}
         self.zone = {'zone_id': 'z1', 'state': 'stopped', 'outputs': [
             {'output_id': OUT, 'volume': {'type': 'number', 'min': 0, 'max': 80, 'value': 20, 'is_muted': False}}]}
-        self.stack = [TREE]
+        self._zones = {'z1': self.zone}
+        self.stack, self.gens, self.gen = [TREE], [0], 0
         self.calls = []
         self.played = []
         self.callbacks = []
@@ -67,7 +68,10 @@ class FakeApi:
 
     # -- zones --
     def zone_by_output_id(self, output_id):
-        return self.zone if output_id == OUT else None
+        return self.zone if output_id == OUT and self._zones else None
+
+    def _get_zones(self):
+        return {'z1': self.zone}
 
     def get_image(self, key, scale, w, h):
         return 'http://roon:9330/api/image/%s?w=%s' % (key, w)
@@ -85,6 +89,8 @@ class FakeApi:
             self.zone['state'] = 'stopped' if self.busy() else 'playing'
         elif control == 'pause':
             self.zone['state'] = 'paused'
+        elif control == 'stop':
+            self.zone['state'] = 'stopped'
 
     def seek(self, output_id, seconds, method):
         self.calls.append(('seek', seconds))
@@ -101,25 +107,39 @@ class FakeApi:
     def repeat(self, output_id, mode):
         self.calls.append(('repeat', mode))
 
-    # -- browse --
+    # -- browse: like the real server, a list gets new row keys every time it
+    # is handed out (opened, pop_all, refresh_list) and keeps them when the
+    # cursor pops back to it; errors come as a bare string --
+    def _push(self, node):
+        self.gen += 1
+        self.stack.append(node)
+        self.gens.append(self.gen)
+
     def _keys(self):
-        level = len(self.stack) - 1
-        return {'%d:%d' % (level, i): title for i, title in enumerate(self.stack[-1])}
+        return {'%d:%d' % (self.gens[-1], i): title for i, title in enumerate(self.stack[-1])}
 
     def _header(self):
-        return {'action': 'list', 'list': {'title': 'L%d' % (len(self.stack) - 1),
-                                           'level': len(self.stack) - 1, 'count': len(self.stack[-1])}}
+        node = self.stack[-1]
+        lst = {'title': 'L%d' % (len(self.stack) - 1), 'level': len(self.stack) - 1, 'count': len(node)}
+        if node and all(isinstance(v, str) for v in node.values()):
+            lst['hint'] = 'action_list'
+        return {'action': 'list', 'list': lst}
 
     def browse_browse(self, opts):
         assert opts['hierarchy'] == 'browse' and opts['zone_or_output_id'] == OUT
         if opts.get('pop_all'):
-            self.stack = [TREE]
-        elif opts.get('pop_levels'):
-            del self.stack[len(self.stack) - opts['pop_levels']:]
+            self.stack, self.gens = [], []
+            self._push(TREE)
+        elif opts.get('refresh_list'):
+            self.gen += 1
+            self.gens[-1] = self.gen
+        elif 'pop_levels' in opts:
+            n = len(self.stack) - opts['pop_levels']
+            del self.stack[max(1, n):], self.gens[max(1, n):]
         elif opts.get('item_key'):
             title = self._keys().get(opts['item_key'])
             if title is None:
-                return {'action': 'message', 'message': 'InvalidItemKey', 'is_error': True}
+                return 'MOO/1 COMPLETE InvalidItemKey'
             child = self.stack[-1][title]
             if isinstance(child, str):
                 if child == 'fail':
@@ -127,8 +147,9 @@ class FakeApi:
                 self.played.append(child)
                 self.zone['now_playing'] = {'three_line': {'line1': child}}
                 self.playback_control(OUT, 'play')
-                return {'action': 'none'}
-            self.stack.append(child)
+                self.stack.pop(), self.gens.pop()       # out of the action list, by itself
+            else:
+                self._push(child)
         return self._header()
 
     def browse_load(self, opts):
@@ -243,6 +264,13 @@ class PairingTests(LinkCase):
         link.tick(now=400.0)
         self.assertEqual(len(self.connects), 2)
 
+    def test_zone_table_lost_at_start_is_read_again(self):
+        link = self.link()
+        self.api._zones = {}                            # the library's start-up race
+        self.assertFalse(link.control('play'))
+        link.tick(now=200.0)
+        self.assertTrue(link.control('play'))
+
     def test_zone_choice(self):
         link = self.link(zone='')
         self.assertEqual(link.browse()['code'], 'noZone')
@@ -279,11 +307,23 @@ class BrowseTests(LinkCase):
         again = link.browse(level=1)                    # re-show a level
         self.assertEqual(again['level'], 1)
 
+    def test_keys_of_a_list_on_screen_stay_good(self):
+        link = self.link()
+        root = link.browse()
+        lib = link.browse(key=root['items'][0]['key'], level=0)
+        albums = link.browse(key=lib['items'][0]['key'], level=1)
+        # a further page of the same list does not hand out new keys
+        more = link.browse(key=lib['items'][0]['key'], level=1, offset=1)
+        self.assertEqual((more['ok'], more['level'], more['items']), (True, 2, []))
+        self.assertTrue(link.browse(key=albums['items'][0]['key'], level=2)['ok'])
+        # back on the root the kiosk still holds: its old rows open
+        self.assertEqual(link.browse(key=root['items'][1]['key'], level=0)['level'], 1)
+
     def test_lost_session_says_stale(self):
         link = self.link()
         root = link.browse()
         link.browse(key=root['items'][0]['key'], level=0)
-        self.api.stack = [TREE]                         # Roon restarted: the cursor is at the root
+        self.api.browse_browse({'hierarchy': 'browse', 'zone_or_output_id': OUT, 'pop_all': True})   # Roon restarted
         self.assertEqual(link.browse(key='1:0', level=1), {'ok': False, 'code': 'stale'})
         self.assertEqual(link.browse(key='9:9', level=0), {'ok': False, 'code': 'stale'})
 
@@ -351,7 +391,7 @@ class ArbiterTests(LinkCase):
         self.assertEqual(self.lms, 'stop')
         self.assertTrue(link.now()['active'] is False)  # nothing on the zone to show yet
 
-    def test_lyrion_start_pauses_roon(self):
+    def test_lyrion_start_stops_roon(self):
         link = self.link()
         self.api.zone['now_playing'] = {'three_line': {'line1': 'So What'}}
         self.api.set_state('playing')
@@ -359,7 +399,7 @@ class ArbiterTests(LinkCase):
         self.assertTrue(link.now()['active'])
         self.lms = 'play'
         link.tick(now=103.0)
-        self.assertEqual(self.api.calls, ['pause'])
+        self.assertEqual(self.api.calls, ['stop'])
         self.assertFalse(link.now()['active'])
         # stragglers from Roon still saying "playing" must not bounce Lyrion
         self.api.zone['state'] = 'playing'
