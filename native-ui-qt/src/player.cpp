@@ -914,9 +914,14 @@ void Player::lyrics(const QJSValue &cb) {
     QVariantList params;
     // timestamps:1 keeps the LRC [mm:ss.xx] marks when the lyrics have them
     // (Lyrics.qml follows the playback with them); plain lyrics come back as before
-    if (!m_id.isEmpty()) params = {"musicartistinfo", "lyrics", "track_id:" + m_id, "timestamps:1"};
-    else if (!m_artist.isEmpty() || !m_title.isEmpty()) params = {"musicartistinfo", "lyrics", "artist:" + m_artist, "title:" + m_title, "timestamps:1"};
-    else { callJs(cb, {QString()}); return; }
+    // artist and title go along with the track id: for a streamed track (Qobuz...)
+    // the server's track object often has them empty, and the plugin then finds nothing
+    if (m_id.isEmpty() && m_artist.isEmpty() && m_title.isEmpty()) { callJs(cb, {QString()}); return; }
+    params = {"musicartistinfo", "lyrics"};
+    if (!m_id.isEmpty()) params << "track_id:" + m_id;
+    if (!m_artist.isEmpty() && !m_title.isEmpty()) params << "artist:" + m_artist << "title:" + m_title;
+    else if (m_id.isEmpty()) params << "artist:" + m_artist << "title:" + m_title;
+    params << "timestamps:1";
     QJSValue f = cb;
     Api::instance()->lmsRequest(m_playerId, params, [this, f](bool ok, const QVariant &data, int) mutable {
         QString text;
