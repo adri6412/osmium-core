@@ -287,7 +287,14 @@ def rpc(player, params):
             STATE["mode"] = "play"
             print("mock: playlist play", params[2:], flush=True)
     elif cmd == "musicartistinfo":
-        r = {"lyrics": "Meet you all the way<br>Rosanna, yeah<br><br>All I wanna do when I wake up in the morning<br>is see your eyes<br>" * 8}
+        if "timestamps:1" in params and STATE.get("lyrics_synced", True):
+            # LRC, one line every 4 s with an instrumental gap, as MusicArtistInfo
+            # returns it when the client asks for the timestamps
+            words = ["Meet you all the way", "Rosanna, yeah", "", "All I wanna do when I wake up in the morning", "is see your eyes"]
+            r = {"lyrics": "\n".join("[%02d:%02d.%02d] %s" % (t // 60, t % 60, 50, words[i % len(words)])
+                                      for i, t in enumerate(range(4, 240, 4)))}
+        else:
+            r = {"lyrics": "Meet you all the way<br>Rosanna, yeah<br><br>All I wanna do when I wake up in the morning<br>is see your eyes<br>" * 8}
     elif cmd == "artists":
         def arg(k): return next((p[len(k):] for p in params if isinstance(p, str) and p.startswith(k)), None)
         names = ARTISTS[-4:] if any(p == "role_id:COMPOSER" for p in params) else ARTISTS

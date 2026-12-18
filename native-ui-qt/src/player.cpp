@@ -912,8 +912,10 @@ static QString stripHtml(const QString &in) {
 
 void Player::lyrics(const QJSValue &cb) {
     QVariantList params;
-    if (!m_id.isEmpty()) params = {"musicartistinfo", "lyrics", "track_id:" + m_id};
-    else if (!m_artist.isEmpty() || !m_title.isEmpty()) params = {"musicartistinfo", "lyrics", "artist:" + m_artist, "title:" + m_title};
+    // timestamps:1 keeps the LRC [mm:ss.xx] marks when the lyrics have them
+    // (Lyrics.qml follows the playback with them); plain lyrics come back as before
+    if (!m_id.isEmpty()) params = {"musicartistinfo", "lyrics", "track_id:" + m_id, "timestamps:1"};
+    else if (!m_artist.isEmpty() || !m_title.isEmpty()) params = {"musicartistinfo", "lyrics", "artist:" + m_artist, "title:" + m_title, "timestamps:1"};
     else { callJs(cb, {QString()}); return; }
     QJSValue f = cb;
     Api::instance()->lmsRequest(m_playerId, params, [this, f](bool ok, const QVariant &data, int) mutable {

@@ -1,5 +1,9 @@
 // I testi del brano (plugin MusicArtistInfo), nel riquadro dei VU quando la
 // vista e' "testi": fondo nero/20 r12, testo 14 px interlinea 1,625.
+// Se il testo arriva con i tempi LRC ([mm:ss.xx] a inizio riga) segue la
+// riproduzione riga per riga, come un karaoke: la riga in corso si accende e
+// resta al centro; un tocco su una riga porta li' la riproduzione. Senza tempi
+// resta il testo fermo da scorrere a mano.
 import QtQuick
 import Hifi.Ui
 
@@ -9,32 +13,102 @@ Rectangle {
     property int state_: 0            // 0 non chiesti, 1 in corso, 2 trovati, 3 assenti
     property string key: ""
     property string text: ""
+    property bool synced: false       // il testo ha i tempi
+    property var lines: []            // [{ t: secondi, text }] in ordine di tempo
+    property int cur: -1              // riga in corso (-1 prima della prima)
+    // Player.elapsed avanza a scatti di mezzo secondo: tra uno scatto e l'altro
+    // la posizione si stima dall'orologio, partendo dall'ultimo valore ricevuto
+    property double anchorPos: 0
+    property double anchorAt: 0
+    property double holdUntil: 0      // dopo uno scorrimento a mano la vista non insegue per un po'
     radius: 12
     color: Theme.blackA(0.2)
+
+    // LRC -> righe con il tempo. Una riga puo' avere piu' tempi (ritornelli):
+    // diventa una voce per ciascuno. Vale come sincronizzato solo se le righe
+    // col tempo sono almeno due e piu' di quelle senza.
+    function parseLrc(text) {
+        var lineRe = /^\s*((?:\[\d+:\d+(?:[.:]\d+)?\]\s*)+)(.*)$/
+        var raw = String(text || "").split("\n"), timed = [], plain = [], untimed = 0
+        for (var i = 0; i < raw.length; i++) {
+            var s = raw[i].replace(/<\d+:\d+(?:\.\d+)?>/g, "")
+            var m = lineRe.exec(s)
+            if (!m) { plain.push(s); if (s.trim()) untimed++; continue }
+            var body = m[2].trim()
+            plain.push(body)
+            var tsRe = /\[(\d+):(\d+)(?:[.:](\d+))?\]/g, t
+            while ((t = tsRe.exec(m[1])) !== null)
+                timed.push({ t: Number(t[1]) * 60 + Number(t[2]) + (t[3] ? Number("0." + t[3]) : 0), text: body, n: timed.length })
+        }
+        timed.sort(function(a, b) { return a.t - b.t || a.n - b.n })
+        var out = []
+        for (var j = 0; j < timed.length; j++) {
+            var gap = timed[j].text === ""                       // stacco strumentale
+            if (gap && (out.length === 0 || out[out.length - 1].text === "♪")) continue
+            out.push({ t: timed[j].t, text: gap ? "♪" : timed[j].text })
+        }
+        return { synced: out.length >= 2 && timed.length > untimed, lines: out, plain: plain.join("\n").trim() }
+    }
+    // l'ultima riga con t <= pos
+    function indexAt(lines, pos) {
+        var lo = 0, hi = lines.length - 1, r = -1
+        while (lo <= hi) {
+            var mid = (lo + hi) >> 1
+            if (lines[mid].t <= pos) { r = mid; lo = mid + 1 } else hi = mid - 1
+        }
+        return r
+    }
+
+    function position() {
+        return Player.playing ? anchorPos + Math.min(1.5, (Date.now() - anchorAt) / 1000) : anchorPos
+    }
+    function reanchor() { anchorPos = Player.elapsed; anchorAt = Date.now(); tick() }
+    function tick() {
+        if (!synced) return
+        var i = indexAt(lines, position() + 0.15)                // un filo in anticipo: si legge prima di cantare
+        if (i !== cur) cur = i
+        if (list.currentIndex !== cur && Date.now() >= holdUntil) list.currentIndex = cur
+    }
 
     function request() {
         var k = Player.trackId + "|" + Player.artist + "|" + Player.title
         if (k === key && state_ !== 0) return
         key = k
         flick.contentY = 0
+        synced = false; lines = []; cur = -1; holdUntil = 0
         if (!Player.trackId && !(Player.artist && Player.title)) { state_ = 3; text = ""; return }
         state_ = 1
         var mine = k
         Player.lyrics(function(t) {
             if (mine !== root.key) return
-            root.text = t
-            root.state_ = t ? 2 : 3
+            var p = root.parseLrc(t)
+            root.text = p.plain
+            root.lines = p.synced ? p.lines : []
+            root.synced = p.synced
+            root.state_ = (p.synced || p.plain) ? 2 : 3
+            if (p.synced) root.reanchor()
         })
     }
-    onActiveChanged: if (active) request()
-    Connections { target: Player; function onTrackChanged() { if (root.active) { root.state_ = 0; root.request() } } }
+    onActiveChanged: if (active) { request(); holdUntil = 0; reanchor() }
+    Connections {
+        target: Player
+        function onTrackChanged() { if (root.active) { root.state_ = 0; root.request() } }
+        function onProgressChanged() { if (root.active && root.synced) root.reanchor() }
+        function onControlsChanged() { if (root.active && root.synced) root.reanchor() }
+    }
+    Timer {
+        interval: 100; repeat: true
+        running: root.active && root.synced && root.state_ === 2 && Player.playing
+        onTriggered: root.tick()
+    }
 
+    // testo senza tempi: fermo, da scorrere a mano
     Flickable {
         id: flick
         anchors.fill: parent; anchors.margins: 12; anchors.leftMargin: 16; anchors.rightMargin: 16
         contentHeight: body.height
         clip: true
-        visible: root.state_ === 2
+        visible: root.state_ === 2 && !root.synced
         flickDeceleration: 1500; maximumFlickVelocity: 4000
         Text {
             id: body
@@ -43,6 +117,41 @@ Rectangle {
             color: Theme.wa(0.9); font.family: Theme.font; font.pixelSize: 14
             lineHeight: 1.625
             wrapMode: Text.Wrap
+        }
+    }
+    // testo con i tempi: la riga in corso accesa e tenuta al centro
+    ListView {
+        id: list
+        anchors.fill: parent; anchors.margins: 12; anchors.leftMargin: 16; anchors.rightMargin: 16
+        clip: true
+        visible: root.state_ === 2 && root.synced
+        model: root.lines
+        currentIndex: -1
+        highlightFollowsCurrentItem: true
+        highlightRangeMode: ListView.ApplyRange
+        preferredHighlightBegin: height * 0.4; preferredHighlightEnd: height * 0.6
+        highlightMoveDuration: 350; highlightMoveVelocity: -1
+        flickDeceleration: 1500; maximumFlickVelocity: 4000
+        onDraggingChanged: root.holdUntil = Date.now() + 4000
+        delegate: Text {
+            id: row
+            required property int index
+            required property var modelData
+            readonly property bool now: index === root.cur
+            width: list.width / 1.06                             // la riga in corso cresce senza uscire a destra
+            text: modelData.text
+            color: now ? Theme.wa(1) : Theme.wa(index < root.cur ? 0.35 : 0.55)
+            font.family: Theme.font; font.pixelSize: 14
+            font.weight: now ? Font.DemiBold : Font.Normal
+            lineHeight: 1.625
+            wrapMode: Text.Wrap
+            transformOrigin: Item.Left
+            scale: now ? 1.06 : 1
+            Behavior on color { ColorAnimation { duration: 250 } }
+            Behavior on scale { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+            TapHandler {
+                onTapped: { root.holdUntil = 0; Player.seek(row.modelData.t) }
+            }
         }
     }
     Text {
