@@ -736,7 +736,9 @@ Item {
     Timer {
         interval: 1500; repeat: true
         running: root.visible && root.active >= 0 && root.secs[root.active].id === "roon"
-                 && (!!cfg.roon.installing || (!!cfg.roon.enabled && !cfg.roon.running))
+                 && (!!cfg.roon.installing || (!!cfg.roon.enabled && !cfg.roon.running)
+                     // the extension waiting to be enabled in Roon, or the zone list still empty
+                     || (!!cfg.roon.enabled && !!cfg.roon.library && !((cfg.roon.link || {}).connected && (cfg.roon.link || {}).zone)))
         onTriggered: Api.get(cfg.api("/roon/status"), function(ok, d) { if (ok && d) { cfg.roon = d; root.rebuild() } }, 5000)
     }
     // while Lyrion scans, the Library rows follow it (only with that section open)
@@ -2448,6 +2450,23 @@ Item {
         if (r.dsp_on && !r.enabled) note(Tr.t("settings.roon.dspOn"), "amber", "info", 12)
         if (r.error) note(Tr.t("settings.roon.failed"), "amber", "shield-alert", 12)
         if (r.enabled && r.running) help("settings.roon.howTo", 12)
+        // the Roon library on this screen: our extension, to be enabled once
+        // in Roon, and the zone that is this unit (asked, never guessed)
+        var k = r.link || {}
+        if (r.enabled && r.running && r.library) {
+            sep()
+            label("settings.roon.libraryTitle")
+            if (!k.connected) {
+                note(Tr.t(k.waiting ? "settings.roon.extAuthorize" : "settings.roon.extSearching"), "amber", "info", 12)
+            } else {
+                info(Tr.t("settings.roon.server"), k.core || "Roon")
+                help("settings.roon.zoneHelp", 12)
+                var zs = k.zones || []
+                if (!zs.length) note(Tr.t("settings.roon.zoneNone"), "amber", "info", 12)
+                for (var i = 0; i < zs.length; i++) option(zs[i].name, "", zs[i].id, zs[i].id === k.zone, "roon_zone")
+            }
+            sep()
+        }
         help("settings.roon.oneAtATime", 12)
         if (r.version) info(Tr.t("settings.roon.version"), r.version)
         help("settings.roon.download", 11)
@@ -2852,6 +2871,12 @@ Item {
             if (cfg.roon.installing) break
             post(A("/roon/enable"), { enabled: !row.on }, function(ok, d) {
                 if (d && d.success === false && d.message && Ui.toast) Ui.toast.say("info", d.message)
+            })
+            break
+        case "roon_zone":
+            post(A("/roon/zone"), { zone: arg }, function(ok, d) {
+                if (d && d.success === false && d.message && Ui.toast) Ui.toast.say("info", d.message)
+                Api.get(cfg.api("/roon/status"), function(ok2, d2) { if (ok2 && d2) { cfg.roon = d2; root.rebuild() } }, 5000)
             })
             break
         case "pointer": post(A("/pointer_set"), { enable: !row.on }); cfg.pointerEnabled = !row.on; Sys.pointerEnabled = cfg.pointerEnabled; break
