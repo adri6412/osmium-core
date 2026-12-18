@@ -243,6 +243,10 @@
         "label": "Externe Player",
         "desc": "Konvertiere für die anderen Player dieses Servers"
       },
+      "roon": {
+        "label": "Roon",
+        "desc": "Dieses Gerät als Roon-Audiozone"
+      },
       "remote": {
         "label": "Fernbedienung",
         "desc": "USB oder Bluetooth, und was jede Taste tut"
@@ -617,6 +621,21 @@
       "cancelled": "Rippen abgebrochen",
       "cancelFailed": "Abbruch fehlgeschlagen",
       "ejectHelp": "Für ein Laufwerk ohne Taste: wirft die Disc jederzeit aus, solange kein Rip läuft."
+    },
+    "roon": {
+      "help": "Zeigt dieses Gerät in Roon als Audiozone an, sodass du deine Roon-Bibliothek von jeder Roon-Fernbedienung aus darauf abspielen kannst. Du brauchst einen Roon Server in deinem Netzwerk.",
+      "enabled": "Roon ist an",
+      "disabled": "Roon ist aus",
+      "downloading": "Roon Bridge wird heruntergeladen… {pct}%",
+      "starting": "Wird gestartet…",
+      "running": "In Roon sichtbar",
+      "howTo": "Öffne in Roon Einstellungen → Audio, suche dieses Gerät und tippe auf Aktivieren.",
+      "oneAtATime": "Roon und der Osmium-Player teilen sich denselben DAC: Es spielt immer nur einer. Pausiere den einen, bevor du den anderen startest. Equalizer und Multiroom gelten nicht für Musik aus Roon.",
+      "dspOn": "Der DSP ist an und belegt den DAC: Schalte ihn aus, um Roon zu nutzen.",
+      "failed": "Roon Bridge konnte nicht heruntergeladen oder gestartet werden. Prüfe die Internetverbindung und versuche es erneut.",
+      "unavailable": "Roon ist auf diesem Gerät nicht verfügbar.",
+      "version": "Roon Bridge",
+      "download": "Roon Bridge ist Software von Roon Labs: Sie wird beim Einschalten von roonlabs.net heruntergeladen und aktualisiert sich selbst. Osmium ist nicht Roon-Ready-zertifiziert."
     },
     "btSpeakers": {
       "help": "Spiele auf einem Bluetooth-Lautsprecher oder einem Kopfhörer ab. Jedes Gerät, das du hinzufügst, wird zu einem eigenen Player mit eigenem Namen und eigener Warteschlange, neben dem Player dieses Geräts: Du kannst ihm eine andere Disc schicken oder beide zusammenführen. Der DAC-Ausgang wird nicht berührt.",

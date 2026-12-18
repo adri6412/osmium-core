@@ -37,6 +37,8 @@ const sections = computed(() => [
   { key: 'zones',     icon: 'usb',       label: t('settings.sections.zones.label'),     desc: t('settings.sections.zones.desc') },
   { key: 'btSpeakers', icon: 'speaker',  label: t('settings.sections.btSpeakers.label'), desc: t('settings.sections.btSpeakers.desc') },
   { key: 'extPlayers', icon: 'speaker',  label: t('settings.sections.extPlayers.label'), desc: t('settings.sections.extPlayers.desc') },
+  // Roon Bridge: this unit as a Roon audio zone (api_server.py /roon/*)
+  { key: 'roon',      icon: 'speaker',   label: t('settings.sections.roon.label'),      desc: t('settings.sections.roon.desc') },
   { key: 'remote',    icon: 'remote',    label: t('settings.sections.remote.label'),    desc: t('settings.sections.remote.desc') },
   { key: 'sources',   icon: 'hard-drive', label: t('settings.sections.sources.label'),  desc: t('settings.sections.sources.desc') },
   // Daphile's CD Ripping page, field by field (sources_server /api/cd/settings)
@@ -1159,6 +1161,32 @@ async function setPlayerEnabled(enabled) {
   if (r.ok && r.data.success !== false) { playerEnabled.value = r.data.enabled; say(bodyMsg(r, t('settings.display.playerChanged'))); }
   else say(bodyMsg(r, t('settings.display.playerChangeFailed')), true);
 }
+
+// ── Roon Bridge ──────────────────────────────────────────────────
+// Not in the image: the first activation downloads it from Roon, so the
+// status is polled while that (and the first start) is under way.
+const roon = reactive({ available: true, enabled: false, installed: false, running: false,
+  installing: false, progress: 0, error: '', version: '', dsp_on: false, busy: false });
+let roonPoll = null;
+async function loadRoon() {
+  const r = await api.sys('roon');
+  if (r.ok && r.data) Object.assign(roon, r.data);
+}
+async function setRoon(enabled) {
+  roon.busy = true;
+  const r = await api.sysPost('roon', { enabled });
+  roon.busy = false;
+  if (r.ok && r.data) Object.assign(roon, r.data);
+  if (r.ok && r.data.success !== false) say(bodyMsg(r, ''));
+  else say(bodyMsg(r, t('settings.roon.failed')), true);
+}
+watch(open, (k) => {
+  if (roonPoll) { clearInterval(roonPoll); roonPoll = null; }
+  if (k !== 'roon') return;
+  loadRoon();
+  roonPoll = setInterval(() => { if (roon.installing || (roon.enabled && !roon.running)) loadRoon(); }, 1500);
+}, { immediate: true });
+onUnmounted(() => { if (roonPoll) clearInterval(roonPoll); });
 
 // ── UI render resolution ─────────────────────────────────────────
 // Shrinks the X framebuffer on big panels (the GPU upscales it during
@@ -2449,6 +2477,27 @@ function drvStartPoll() {
 
     <!-- Bluetooth speakers: pair one and it turns into a player of its own,
          next to the built-in one. The DAC is untouched throughout. -->
+    <div class="card" v-if="open === 'roon'">
+      <p class="sub">{{ t('settings.roon.help') }}</p>
+      <p class="sub" v-if="!roon.available">{{ t('settings.roon.unavailable') }}</p>
+      <template v-else>
+        <div class="between item">
+          <span>{{ t(roon.enabled ? 'settings.roon.enabled' : 'settings.roon.disabled') }}
+            <span class="muted" v-if="roon.installing">{{ t('settings.roon.downloading', { pct: roon.progress }) }}</span>
+            <span class="muted" v-else-if="roon.enabled && roon.running">{{ t('settings.roon.running') }}</span>
+            <span class="muted" v-else-if="roon.enabled">{{ t('settings.roon.starting') }}</span>
+          </span>
+          <Toggle :model-value="roon.enabled" :disabled="roon.busy || roon.installing" @update:model-value="setRoon" />
+        </div>
+        <p class="sub" v-if="roon.dsp_on && !roon.enabled">{{ t('settings.roon.dspOn') }}</p>
+        <p class="sub" v-if="roon.error">{{ t('settings.roon.failed') }}</p>
+        <p class="sub" v-if="roon.enabled && roon.running">{{ t('settings.roon.howTo') }}</p>
+        <p class="sub">{{ t('settings.roon.oneAtATime') }}</p>
+        <p class="sub muted" v-if="roon.version">{{ t('settings.roon.version') }}: {{ roon.version }}</p>
+        <p class="sub muted">{{ t('settings.roon.download') }}</p>
+      </template>
+    </div>
+
     <div class="card" v-if="open === 'btSpeakers'">
       <p class="sub">{{ t('settings.btSpeakers.help') }}</p>
       <p class="sub" v-if="!bt.available">{{ t('settings.btSpeakers.unavailable') }}</p>

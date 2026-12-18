@@ -33,6 +33,7 @@ import hifi_squeezelite as sq
 import hifi_signal_path
 import hifi_system_tweaks as stw
 import hifi_diskguard
+import hifi_roon
 try:
     import hifi_recommend as rec
 except Exception:   # e.g. numpy missing on an old install: no Recommended, API still up
@@ -8153,6 +8154,11 @@ def set_dsp(config):
                 'code': 'dsp.unavailable', 'message': _t('dsp.unavailable', _lang())}
     st = _read_dsp_state()
     enabled = bool(config['enabled']) if 'enabled' in config else st['enabled']
+    if enabled and not st['enabled'] and hifi_roon.enabled():
+        # CamillaDSP holds the DAC for as long as it runs; Roon Bridge opens the
+        # same device directly and would only ever get "busy".
+        return {'success': False, 'available': True,
+                'code': 'dsp.roonOn', 'message': _t('dsp.roonOn', _lang())}
     crossfeed = bool(config['crossfeed']) if 'crossfeed' in config else st['crossfeed']
     room_correction = bool(config['room_correction']) if 'room_correction' in config else st['room_correction']
     bands = _clean_bands(config['bands']) if 'bands' in config else st['bands']
@@ -11814,6 +11820,38 @@ def api_player_enabled():
 def api_set_player_enabled():
     data = request.get_json(silent=True) or {}
     return jsonify(set_player_enabled(bool(data.get('enabled'))))
+
+def get_roon_status():
+    st = hifi_roon.status()
+    st['dsp_on'] = _read_dsp_state()['enabled']
+    return st
+
+def set_roon_enabled(enabled):
+    """Turn Roon Bridge on or off. The first activation downloads the Bridge
+    in the background: the answer carries installing=True and /roon/status
+    reports the progress."""
+    def fail(code):
+        return dict(get_roon_status(), success=False, code=code, message=_t(code, _lang()))
+    if enabled:
+        if _update_in_progress():
+            return fail('update.inProgressRetry')
+        if _read_dsp_state()['enabled']:
+            return fail('roon.dspOn')
+    ok, code = hifi_roon.set_enabled(enabled)
+    if not ok:
+        return fail('roon.unavailable' if code == 'unavailable' else 'roon.toggleFailed')
+    st = get_roon_status()
+    key = 'roon.disabled' if not enabled else ('roon.installing' if st['installing'] else 'roon.enabled')
+    return dict(st, success=True, message=_t(key, _lang()))
+
+@app.route('/roon/status', methods=['GET'])
+def api_roon_status():
+    return jsonify(get_roon_status())
+
+@app.route('/roon/enable', methods=['POST'])
+def api_roon_enable():
+    data = request.get_json(silent=True) or {}
+    return jsonify(set_roon_enabled(bool(data.get('enabled'))))
 
 @app.route('/ui_rotation', methods=['GET'])
 def api_ui_rotation():

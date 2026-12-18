@@ -156,6 +156,21 @@ MESSAGES = {
     'player.enabled': {'en': 'Player enabled.', 'it': 'Player abilitato.'},
     'player.disabled': {'en': 'Player disabled.', 'it': 'Player disabilitato.'},
 
+    # ── Roon Bridge (optional, downloaded from Roon on activation) ────
+    'roon.unavailable': {'en': 'Roon is not available on this device.',
+                         'it': 'Roon non è disponibile su questo dispositivo.'},
+    'roon.dspOn': {'en': 'Turn the DSP off first: Roon plays straight to the DAC, which the DSP keeps busy.',
+                   'it': 'Spegni prima il DSP: Roon suona direttamente sul DAC, che il DSP tiene occupato.'},
+    'roon.toggleFailed': {'en': 'Could not turn Roon on or off.',
+                          'it': 'Non è stato possibile accendere o spegnere Roon.'},
+    'roon.installing': {'en': 'Downloading Roon Bridge from Roon…',
+                        'it': 'Scarico Roon Bridge dal sito Roon…'},
+    'roon.enabled': {'en': 'Roon enabled: this device now shows up in Roon under Settings → Audio.',
+                     'it': 'Roon attivo: il dispositivo ora compare in Roon in Impostazioni → Audio.'},
+    'roon.disabled': {'en': 'Roon disabled.', 'it': 'Roon disattivato.'},
+    'dsp.roonOn': {'en': 'Turn Roon off first: the DSP keeps the DAC busy and Roon could not play.',
+                   'it': 'Spegni prima Roon: il DSP tiene occupato il DAC e Roon non potrebbe suonare.'},
+
     # ── Device name (hostname + player name, set together) ────────────
     'device.invalidName': {'en': 'Invalid name: letters, numbers and dashes only, no spaces '
                                   '(max 24 characters, cannot start or end with a dash)',

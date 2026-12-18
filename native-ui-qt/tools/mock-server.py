@@ -19,6 +19,8 @@ STATE = {
     "audio": "hw:CARD=DAC,DEV=0", "shell_user": "", "pldir": "/srv/music/playlist", "skin": "osmium", "fmt": {"state": "idle"},
     "install": {"state": "idle"}, "cd": {"no_disc": True}, "cdrip": {"state": "idle"},
     "bt_remotes": {"available": True, "supported": True, "adapter": True, "remotes": [], "found": []},
+    # Roon Bridge switch: "since" is when the fake download began
+    "roon": {"enabled": False, "installed": False, "since": 0.0},
     # Settings → Audio (squeezelite model) and Audio zones; MOCK_ZONES=0 starts with none
     "sq": {"dsd": "auto", "dsd_delay_ms": 0, "max_rate": 0, "volume": "software", "mixer": "", "alsa_buffer": 100,
            "alsa_periods": 3, "stream_buffer": 3072, "realtime": False, "extra": "", "pcm2dsd": "off",
@@ -610,6 +612,18 @@ def mock_rec_list():
             "last_run": None if state == "never_run" else {"started": time.time() - 4000, "finished": time.time() - 3700, "outcome": "ok", "mode": "model"},
             "available": True, "items": items, "scheduled": True}
 
+def mock_roon_status():
+    """Roon Bridge switch: the first activation "downloads" for 6 seconds."""
+    r = STATE["roon"]; pct = 0; installing = False
+    if r["enabled"] and not r["installed"]:
+        pct = int((time.time() - r["since"]) / 6.0 * 100)
+        if pct >= 100: r["installed"] = True
+        else: installing = True
+    return {"available": True, "enabled": r["enabled"], "installed": r["installed"],
+            "running": r["enabled"] and r["installed"], "version": "2.71 (build 1683)" if r["installed"] else "",
+            "installing": installing, "progress": pct if installing else 0, "error": "", "dsp_on": False}
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _json(self, obj, code=200):
@@ -629,6 +643,8 @@ class H(BaseHTTPRequestHandler):
             return self._json({"ok": True})
         if port == 8000 and u.path == "/bt_remotes":
             return self._json(STATE["bt_remotes"])
+        if port == 8000 and u.path == "/roon/status":
+            return self._json(mock_roon_status())
         if port == 8000 and u.path in ("/anim_store", "/nowplaying_animation"):
             if ANIM_API is not None:
                 if u.path == "/anim_store":
@@ -782,6 +798,11 @@ class H(BaseHTTPRequestHandler):
                   "/vu_store/remove": lambda: VU_API.vu_store_remove(data.get("id")), "/vu_store/seen": lambda: VU_API.vu_store_mark_seen(),
                   "/vu_style": lambda: VU_API.set_vu_style(data.get("style"))}.get(u.path)
             if fn: return self._json(fn())
+        if port == 8000 and u.path == "/roon/enable":
+            r = STATE["roon"]; r["enabled"] = bool(data.get("enabled"))
+            if r["enabled"] and not r["installed"]: r["since"] = time.time()
+            st = mock_roon_status()
+            return self._json(dict(st, success=True, message="Downloading Roon Bridge" if st["installing"] else ""))
         if port == 8000 and u.path.startswith("/bt_remotes"):
             # telecomandi Bluetooth: accoppiamento finto, quanto basta a
             # guardare la sezione Telecomando delle impostazioni

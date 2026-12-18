@@ -244,6 +244,10 @@
         "label": "Player esterni",
         "desc": "Converti per gli altri player di questo server"
       },
+      "roon": {
+        "label": "Roon",
+        "desc": "Questo dispositivo come zona audio di Roon"
+      },
       "remote": {
         "label": "Telecomando",
         "desc": "USB o Bluetooth, e cosa fa ogni tasto"
@@ -618,6 +622,21 @@
       "cancelled": "Rip annullato",
       "cancelFailed": "Annullamento fallito",
       "ejectHelp": "Per un lettore senza tasto: espelle il disco in qualsiasi momento in cui non c'è un rip in corso."
+    },
+    "roon": {
+      "help": "Fa comparire questo dispositivo in Roon come zona audio, così puoi suonarci la tua libreria Roon da qualsiasi telecomando Roon. Serve un Roon Server nella tua rete.",
+      "enabled": "Roon è attivo",
+      "disabled": "Roon è spento",
+      "downloading": "Scarico Roon Bridge… {pct}%",
+      "starting": "Avvio…",
+      "running": "Visibile in Roon",
+      "howTo": "In Roon apri Impostazioni → Audio, trova questo dispositivo e tocca Abilita.",
+      "oneAtATime": "Roon e il player di Osmium usano lo stesso DAC: suona uno alla volta. Metti in pausa uno prima di far partire l'altro. Equalizzatore e multiroom non valgono per la musica suonata da Roon.",
+      "dspOn": "Il DSP è acceso e tiene occupato il DAC: spegnilo per usare Roon.",
+      "failed": "Non è stato possibile scaricare o avviare Roon Bridge. Controlla la connessione a internet e riprova.",
+      "unavailable": "Roon non è disponibile su questo dispositivo.",
+      "version": "Roon Bridge",
+      "download": "Roon Bridge è un software di Roon Labs: viene scaricato da roonlabs.net quando lo attivi e si aggiorna da solo. Osmium non è certificato Roon Ready."
     },
     "btSpeakers": {
       "help": "Suona su un altoparlante Bluetooth o su un paio di cuffie. Ognuno che aggiungi diventa un lettore a sé, con il suo nome e la sua coda, accanto al lettore di questo apparecchio: puoi mandargli un altro disco, oppure unire i due. L'uscita del DAC non viene toccata.",

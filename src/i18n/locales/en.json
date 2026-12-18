@@ -674,6 +674,7 @@
       "audioAdvanced": "Advanced Audio Tweaks",
       "zones": "Audio zones",
       "extPlayers": "External players",
+      "roon": "Roon",
       "playback": "Playback",
       "vuMeters": "VU Meters",
       "animations": "Animations",
@@ -1069,6 +1070,21 @@
     "alarm": {
       "help": "Schedule alarms on the active player. At the set time the player wakes up and starts playing.",
       "add": "Add"
+    },
+    "roon": {
+      "help": "Makes this device show up in Roon as an audio zone, so you can play your Roon library on it from any Roon remote. You need a Roon Server on your network.",
+      "enabled": "Roon is on",
+      "disabled": "Roon is off",
+      "downloading": "Downloading Roon Bridge… {pct}%",
+      "starting": "Starting…",
+      "running": "Visible in Roon",
+      "howTo": "In Roon open Settings → Audio, find this device and tap Enable.",
+      "oneAtATime": "Roon and the Osmium player share the same DAC: one plays at a time. Pause one before starting the other. The equaliser and multiroom do not apply to music played from Roon.",
+      "dspOn": "The DSP is on and keeps the DAC busy: turn it off to use Roon.",
+      "failed": "Roon Bridge could not be downloaded or started. Check the internet connection and try again.",
+      "unavailable": "Roon is not available on this device.",
+      "version": "Roon Bridge",
+      "download": "Roon Bridge is software by Roon Labs: it is downloaded from roonlabs.net when you turn this on and updates itself. Osmium is not Roon Ready certified."
     },
     "ssh": {
       "help": "Enable or disable the SSH server for remote terminal access to the device.",

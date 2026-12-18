@@ -674,6 +674,7 @@
       "audioAdvanced": "Impostazioni Audio Avanzate",
       "zones": "Zone audio",
       "extPlayers": "Player esterni",
+      "roon": "Roon",
       "playback": "Riproduzione",
       "vuMeters": "VU meter",
       "animations": "Animazioni",
@@ -1069,6 +1070,21 @@
     "alarm": {
       "help": "Programma sveglie sul player attivo. All'orario impostato il player si attiva e avvia la riproduzione.",
       "add": "Aggiungi"
+    },
+    "roon": {
+      "help": "Fa comparire questo dispositivo in Roon come zona audio, così puoi suonarci la tua libreria Roon da qualsiasi telecomando Roon. Serve un Roon Server nella tua rete.",
+      "enabled": "Roon è attivo",
+      "disabled": "Roon è spento",
+      "downloading": "Scarico Roon Bridge… {pct}%",
+      "starting": "Avvio…",
+      "running": "Visibile in Roon",
+      "howTo": "In Roon apri Impostazioni → Audio, trova questo dispositivo e tocca Abilita.",
+      "oneAtATime": "Roon e il player di Osmium usano lo stesso DAC: suona uno alla volta. Metti in pausa uno prima di far partire l'altro. Equalizzatore e multiroom non valgono per la musica suonata da Roon.",
+      "dspOn": "Il DSP è acceso e tiene occupato il DAC: spegnilo per usare Roon.",
+      "failed": "Non è stato possibile scaricare o avviare Roon Bridge. Controlla la connessione a internet e riprova.",
+      "unavailable": "Roon non è disponibile su questo dispositivo.",
+      "version": "Roon Bridge",
+      "download": "Roon Bridge è un software di Roon Labs: viene scaricato da roonlabs.net quando lo attivi e si aggiorna da solo. Osmium non è certificato Roon Ready."
     },
     "ssh": {
       "help": "Abilita o disabilita il server SSH per l'accesso remoto da terminale al dispositivo.",

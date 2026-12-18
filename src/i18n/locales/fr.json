@@ -671,6 +671,7 @@
       "audioAdvanced": "Réglages audio avancés",
       "zones": "Zones audio",
       "extPlayers": "Lecteurs externes",
+      "roon": "Roon",
       "playback": "Lecture",
       "vuMeters": "Vumètres",
       "animations": "Animations",
@@ -1066,6 +1067,21 @@
     "alarm": {
       "help": "Programmez des alarmes sur le lecteur actif. À l'heure définie, le lecteur se réveille et commence à jouer.",
       "add": "Ajouter"
+    },
+    "roon": {
+      "help": "Fait apparaître cet appareil dans Roon comme zone audio : vous pouvez y lire votre bibliothèque Roon depuis n'importe quelle télécommande Roon. Il faut un Roon Server sur votre réseau.",
+      "enabled": "Roon est activé",
+      "disabled": "Roon est désactivé",
+      "downloading": "Téléchargement de Roon Bridge… {pct} %",
+      "starting": "Démarrage…",
+      "running": "Visible dans Roon",
+      "howTo": "Dans Roon, ouvrez Paramètres → Audio, trouvez cet appareil et touchez Activer.",
+      "oneAtATime": "Roon et le lecteur Osmium partagent le même DAC : un seul joue à la fois. Mettez l'un en pause avant de lancer l'autre. L'égaliseur et le multiroom ne s'appliquent pas à la musique lue depuis Roon.",
+      "dspOn": "Le DSP est activé et occupe le DAC : désactivez-le pour utiliser Roon.",
+      "failed": "Impossible de télécharger ou de démarrer Roon Bridge. Vérifiez la connexion internet et réessayez.",
+      "unavailable": "Roon n'est pas disponible sur cet appareil.",
+      "version": "Roon Bridge",
+      "download": "Roon Bridge est un logiciel de Roon Labs : il est téléchargé depuis roonlabs.net à l'activation et se met à jour tout seul. Osmium n'est pas certifié Roon Ready."
     },
     "ssh": {
       "help": "Activez ou désactivez le serveur SSH pour un accès terminal à distance à l'appareil.",

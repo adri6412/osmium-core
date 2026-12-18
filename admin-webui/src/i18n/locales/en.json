@@ -244,6 +244,10 @@
         "label": "External players",
         "desc": "Convert for other players on this server"
       },
+      "roon": {
+        "label": "Roon",
+        "desc": "This device as a Roon audio zone"
+      },
       "remote": {
         "label": "Remote control",
         "desc": "USB or Bluetooth, and what each key does"
@@ -618,6 +622,21 @@
       "cancelled": "Rip cancelled",
       "cancelFailed": "Could not cancel",
       "ejectHelp": "For a drive without its own button: ejects the disc at any time a rip is not running."
+    },
+    "roon": {
+      "help": "Makes this device show up in Roon as an audio zone, so you can play your Roon library on it from any Roon remote. You need a Roon Server on your network.",
+      "enabled": "Roon is on",
+      "disabled": "Roon is off",
+      "downloading": "Downloading Roon Bridge… {pct}%",
+      "starting": "Starting…",
+      "running": "Visible in Roon",
+      "howTo": "In Roon open Settings → Audio, find this device and tap Enable.",
+      "oneAtATime": "Roon and the Osmium player share the same DAC: one plays at a time. Pause one before starting the other. The equaliser and multiroom do not apply to music played from Roon.",
+      "dspOn": "The DSP is on and keeps the DAC busy: turn it off to use Roon.",
+      "failed": "Roon Bridge could not be downloaded or started. Check the internet connection and try again.",
+      "unavailable": "Roon is not available on this device.",
+      "version": "Roon Bridge",
+      "download": "Roon Bridge is software by Roon Labs: it is downloaded from roonlabs.net when you turn this on and updates itself. Osmium is not Roon Ready certified."
     },
     "btSpeakers": {
       "help": "Play to a Bluetooth speaker or a pair of headphones. Each one you add becomes a player in its own right, with its own name and its own queue, next to this device's own player — so you can send it a different album, or group the two together. The DAC output is untouched.",
