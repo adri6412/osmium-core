@@ -24,7 +24,15 @@ Item {
     property string pluginCover: ""
     property string pluginFavUrl: ""
     property string pluginTitle: ""
-    readonly property bool pluginMode: pluginCmd !== "" && pluginItemId !== ""
+    readonly property bool pluginMode: pluginCmd !== "" && pluginItemId !== "" && !roonMode
+    // Roon mode: an album of the Roon library (pluginCmd "roon"). pluginItemId
+    // is the way to it, the rows to open from the top of Roon's library by
+    // name (JSON [[title, subtitle], …]: Roon's row keys do not last). Its
+    // list is "Play Album" and then the tracks, with no lengths; it plays
+    // through /roon/play, in Roon's queue. The MusicBrainz/Wikipedia meta is
+    // looked up by title, artist and track titles (/api/meta/album/external).
+    readonly property bool roonMode: pluginCmd === "roon" && pluginItemId !== ""
+    readonly property var roonPath: { try { return roonMode ? JSON.parse(pluginItemId) : [] } catch (e) { return [] } }
     // stored mode: a streaming recommendation whose tracklist was captured when
     // it was computed (the live menu path is long gone). The whole album plays
     // from its stable url (storedUrl); each track from its own url. No plugin
@@ -73,6 +81,7 @@ Item {
     function load() {
         state_ = 0; meta = null; metaStatus = ""; metaTries = 0; aboutOpen = false; byTrack = false
         if (storedMode) { loadStored(); return }
+        if (roonMode) { loadRoon(); return }
         if (pluginMode) { loadPlugin(); return }
         // the album first: the tracks' second line compares with its artist
         Player.query(["albums", "0", "1", "album_id:" + albumId, "tags:alyqwaaSSjW"], function(ok, r) {
@@ -88,6 +97,43 @@ Item {
                 root.state_ = ok2 && r2 ? 2 : 3
             })
         })
+        loadMeta()
+    }
+    // a Roon album: the list the browser has just opened (browser.roonAlbum),
+    // or asked again by its names when the page comes back later
+    function loadRoon() {
+        album = { album: pluginTitle }
+        isFav = false; favIndex = ""; pluginFavAction = null
+        pluginInfo = []; pluginCreditsId = ""; localCredits = []; chip = ""
+        var have = browser ? browser.roonAlbum : null
+        if (have && JSON.stringify(have.path) === pluginItemId) { roonFill(have); return }
+        Api.post(Api.apiBase + "/roon/browse", { path: roonPath }, function(ok, d) {
+            if (!root) return          // the page was closed meanwhile
+            if (!ok || !d || !d.ok) { root.state_ = 3; return }
+            root.roonFill(d)
+        })
+    }
+    function roonFill(d) {
+        var rows = (d.items || []).filter(function(r) { return r.kind === "play" && r.title })
+        // Roon numbers the tracks in their titles ("3. Blue in Green", or
+        // "2-3. …" on the second disc); the row before them plays the album
+        var num = /^(?:(\d+)-)?(\d+)\.\s+(.+)$/
+        function numbered(a) { return a.length > 0 && a.every(function(r) { return num.test(r.title) }) }
+        if (rows.length > 1 && (/^play\b/i.test(rows[0].title) || (!num.test(rows[0].title) && numbered(rows.slice(1)))))
+            rows = rows.slice(1)
+        var strip = numbered(rows), artist = String(d.subtitle || ""), out = [], discs = 1
+        for (var i = 0; i < rows.length; i++) {
+            var r = rows[i], m = strip ? num.exec(r.title) : null
+            var disc = m && m[1] ? Number(m[1]) : 1
+            discs = Math.max(discs, disc)
+            // raw / rawSub: the row as Roon names it, which is how it is found again to play
+            out.push({ id: "roon:" + i, n: m ? Number(m[2]) : i + 1, disc: disc, title: m ? m[3] : String(r.title),
+                       raw: String(r.title), rawSub: String(r.subtitle || ""), dur: 0, url: "",
+                       sub: r.subtitle && r.subtitle !== artist ? String(r.subtitle) : "" })
+        }
+        album = { album: String(d.title || pluginTitle), artist: artist, disccount: discs }
+        tracks = out; totalDur = 0
+        state_ = 2
         loadMeta()
     }
     // a stored streaming recommendation: the header is what the grid knew
@@ -226,7 +272,7 @@ Item {
         return "other"
     }
     function loadMeta() {
-        Api.get(Meta.url("/album?album_id=" + albumId), function(ok, d) {
+        function got(ok, d) {
             if (!root) return          // the page was closed meanwhile
             if (!ok || !d || typeof d !== "object") { root.metaStatus = "error"; return }
             root.metaStatus = String(d.status || "error")
@@ -234,7 +280,12 @@ Item {
             // Wikipedia text or the composers are still on their way
             if ((d.status === "ok" || d.status === "pending") && d.release) root.meta = d
             if (d.status === "pending" && root.metaTries++ < 45) metaPoll.restart()
-        }, 15000)
+        }
+        // a Roon album is not in Lyrion's library: it is described instead of named by an id
+        if (roonMode) Api.post(Meta.url("/album/external"), {
+                title: String(album.album || ""), artist: String(album.artist || ""),
+                tracks: tracks.map(function(t) { return { title: t.title, n: t.n, disc: t.disc } }) }, got, 15000)
+        else Api.get(Meta.url("/album?album_id=" + albumId), got, 15000)
     }
     Timer { id: metaPoll; interval: 2000; onTriggered: root.loadMeta() }
     Component.onCompleted: load()
@@ -310,6 +361,7 @@ Item {
     }
     function play(mode, index) {
         if (storedMode) { playStored(mode, index); return }
+        if (roonMode) { playRoon(mode, index); return }
         if (pluginMode) { playPlugin(mode, index); return }
         var c = ["playlistcontrol", "cmd:" + mode, "album_id:" + albumId]
         if (index !== undefined && index >= 0) c.push("play_index:" + index)
@@ -324,6 +376,18 @@ Item {
             if (!ok) browser.say("alert-triangle", "player.queueFailed")
             else if (mode === "add") browser.say("list-plus", "player.addedToQueue")
             else browser.say("list-start", "player.playingNext")
+        })
+    }
+    // Roon play: the album or one of its tracks, found by its names; "add" is
+    // Roon's Queue, "insert" its Add Next
+    function playRoon(mode, index) {
+        var t = index !== undefined && index >= 0 ? tracks[index] : null
+        var action = mode === "add" ? "queue" : mode === "insert" ? "next" : "play"
+        Api.post(Api.apiBase + "/roon/play", { path: t ? roonPath.concat([[t.raw, t.rawSub]]) : roonPath, action: action }, function(ok, d) {
+            if (!root) return          // the page was closed meanwhile
+            if (!ok || !d || !d.ok) Ui.toast.say("alert-circle", (d && d.message) || Tr.t(action === "play" ? "player.connectionErrorTitle" : "player.queueFailed"))
+            else if (action === "queue") Ui.toast.say("list-plus", Tr.t("player.addedToQueue"))
+            else if (action === "next") Ui.toast.say("list-start", Tr.t("player.playingNext"))
         })
     }
     // stored play: the whole album plays from its saved url, a single track from
@@ -366,6 +430,10 @@ Item {
     // playlistcontrol: load the whole album by its item id, then turn on song
     // shuffle so it plays in a shuffled order
     function shuffle() {
+        if (roonMode) {
+            Api.post(Api.apiBase + "/roon/control", { action: "shuffle", value: true }, function() { if (root) root.play("load") })
+            return
+        }
         if (storedMode || pluginMode) { play("load"); Player.cmd(["playlist", "shuffle", "1"]); return }
         if (browser) browser.loadShuffled("album_id", albumId)
     }
@@ -452,7 +520,10 @@ Item {
     function trackMenu(i, x, y) {
         var t = tracks[i]
         if (!t || !browser) return
-        var L = root.storedMode ? [
+        var L = root.roonMode ? [
+            { icon: "list-plus", label: Tr.t("player.addToQueue"), cb: function() { root.play("add", i) } },
+            { icon: "list-start", label: Tr.t("player.playNext"), cb: function() { root.play("insert", i) } }
+        ] : root.storedMode ? [
             { icon: "list-plus", label: Tr.t("player.addToQueue"), cb: function() { if (t.url) Player.cmd(["playlist", "add", t.url, t.title]) } },
             { icon: "list-start", label: Tr.t("player.playNext"), cb: function() { if (t.url) Player.cmd(["playlist", "insert", t.url, t.title]) } }
         ] : root.pluginMode ? [
@@ -506,7 +577,7 @@ Item {
                 Cover {
                     id: cover
                     width: 164; height: 164; radius: 12; devScale: root.devScale
-                    source: root.pluginMode || root.storedMode ? root.pluginCover
+                    source: root.pluginMode || root.storedMode || root.roonMode ? root.pluginCover
                           : root.album.artwork_track_id ? Api.lmsBase + "/music/" + root.album.artwork_track_id + "/cover?size=" + Theme.coverPx(164 * 2) : ""
                 }
                 Column {
@@ -581,7 +652,10 @@ Item {
                     required property var modelData
                     required property int index
                     readonly property bool newDisc: root.discs > 1 && (index === 0 || root.tracks[index - 1].disc !== modelData.disc)
-                    readonly property bool current: Player.trackId === modelData.id
+                    // Roon's tracks have no id here: the one on air is told by its names
+                    readonly property bool current: root.roonMode
+                        ? Player.source === "roon" && Player.title === modelData.title && Player.album === String(root.album.album || "")
+                        : Player.trackId === modelData.id
                     width: col.width
                     Text {
                         visible: trow.newDisc
@@ -719,7 +793,8 @@ Item {
                 color: Theme.silverA(0.4); font.family: Theme.font; font.pixelSize: 11
             }
             Item {
-                visible: root.metaOk || root.metaStatus === "nomatch"
+                // (not for a Roon album: the editions are chosen for the library's albums)
+                visible: (root.metaOk || root.metaStatus === "nomatch") && !root.roonMode
                 width: col.width; height: visible ? 36 : 0
                 Text {
                     anchors.verticalCenter: parent.verticalCenter

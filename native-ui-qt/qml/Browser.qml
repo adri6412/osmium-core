@@ -385,6 +385,29 @@ Item {
         root.navDir = -1
         root.loadTop()
     } }
+    // A row of the Roon library that opens. One with a cover may be an album:
+    // it is opened first, and what Roon answers says whether it gets the
+    // album page (a cover, "Play Album", then tracks) or is one more list
+    // (an artist, a genre...). roonAlbum hands the answer to the page.
+    property var roonAlbum: null
+    property int roonSeq: 0
+    function roonOpen(it) {
+        var level = Library.info.level || 0, seq = ++roonSeq, depth = nav.length
+        function plain(p2) {
+            Qt.callLater(hero.drop)                // Cover Flow's cover opened a list, not a page
+            goView(LibraryModel.PluginItems, it.text, "roon", p2)
+        }
+        if (!it.icon) { plain(level + "|" + it.id); return }
+        Api.post(Api.apiBase + "/roon/browse", { key: it.id, level: level }, function(ok, d) {
+            if (seq !== root.roonSeq || root.nav.length !== depth || !root.inRoon) return   // gone elsewhere meanwhile
+            if (!ok || !d || !d.ok) plain(level + "|" + it.id)                 // the list says what is wrong
+            else if (!d.album) plain("#" + d.list)
+            else {
+                root.roonAlbum = d
+                goView(LibraryModel.AlbumPage, d.title || it.text, "roon", JSON.stringify(d.path), "", false, d.image || it.icon)
+            }
+        })
+    }
     function roonPlay(it) {
         Api.post(Api.apiBase + "/roon/play", { key: it.id, level: Library.info.level || 0 }, function(ok, d) {
             if (!ok || !d || !d.ok)
@@ -965,10 +988,8 @@ Item {
         case LibraryModel.PluginItems: {
             var cmd = cur.p1
             if (cmd === "roon") {
-                if (it.hasItems && !onPlay) {
-                    Qt.callLater(hero.drop)            // Cover Flow's cover opens a list, not a page
-                    goView(LibraryModel.PluginItems, it.text, "roon", (Library.info.level || 0) + "|" + it.id)
-                } else roonPlay(it)
+                if (it.hasItems && !onPlay) roonOpen(it)
+                else roonPlay(it)
                 break
             }
             // a db: library favorite is resolved to its real object (issue #125)

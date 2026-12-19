@@ -652,7 +652,7 @@ def _roon_node(key):
         return "Albums", [row("Album %03d" % i, "lib/albums/%d" % i, sub="Artist %d" % (i % 17), img=True) for i in range(1, 231)]
     if key.startswith("lib/albums/"):
         n = key.rsplit("/", 1)[1]
-        return "Album %s" % n, [row("Play Album", key + "/play", "action")] + [
+        return "Album %03d" % int(n), [row("Play Album", key + "/play", "action")] + [
             row("%d. Track %d" % (i, i), key + "/t%d" % i, "action", sub="Artist %s" % n) for i in range(1, 11)]
     if key == "pl":
         return "Playlists", [row("Evening jazz", "pl/1", sub="42 tracks", img=True), row("Morning", "pl/2", sub="18 tracks", img=True)]
@@ -660,26 +660,65 @@ def _roon_node(key):
         return "Tracks", [row("Track %d" % i, "lib/tracks/%d" % i, "action", sub="Artist %d" % (i % 9)) for i in range(1, 41)]
     return key.rsplit("/", 1)[-1].title(), []
 
-def mock_roon_browse(key, level, offset):
+_ROON_LISTS = []        # the lists handed out: their id is the position + 1
+
+def _roon_walk(path):
+    """The key of the row a path (row names from the top) leads to, or None."""
+    key = ""
+    for step in path or []:
+        name = step[0] if isinstance(step, (list, tuple)) else step
+        hit = next((r for r in _roon_node(key)[1] if r["title"] == name), None)
+        if hit is None: return None
+        key = hit["key"]
+    return key
+
+def _roon_path(key):
+    """The row names that lead to a node, as the real service hands them out."""
+    out = []; parts = key.split("/") if key else []
+    for i in range(len(parts)):
+        up, me = "/".join(parts[:i]), "/".join(parts[:i + 1])
+        hit = next((r for r in _roon_node(up)[1] if r["key"] == me), None)
+        if hit is None: break
+        out.append([hit["title"], hit["subtitle"]])
+    return out
+
+def mock_roon_browse(key, level, offset, lst=0, path=None):
     k = STATE["roon_link"]
     if not _roon_on(): return {"ok": False, "success": False, "code": "roon.offline", "message": "Roon Server not reachable"}
     if not k["zone"]: return {"ok": False, "success": False, "code": "roon.noZone", "message": "Choose the Osmium zone in Settings → Roon"}
     level = int(level or 0)
-    if level >= len(k["cur"]): return {"ok": False, "success": False, "code": "roon.stale", "message": "The Roon list has changed"}
-    if key: k["cur"] = k["cur"][:level + 1] + [key]
-    else: k["cur"] = k["cur"][:level + 1]
-    title, rows = _roon_node(k["cur"][-1])
+    if path is not None:
+        at = _roon_walk(path)
+        if at is None: return {"ok": False, "success": False, "code": "roon.stale", "message": "The Roon list has changed"}
+        k["cur"] = [""] + ["/".join(at.split("/")[:i + 1]) for i in range(len(at.split("/")))] if at else [""]
+    elif lst and 0 < int(lst) <= len(_ROON_LISTS):
+        at = _ROON_LISTS[int(lst) - 1]
+        k["cur"] = [""] + ["/".join(at.split("/")[:i + 1]) for i in range(len(at.split("/")))] if at else [""]
+    else:
+        if level >= len(k["cur"]): return {"ok": False, "success": False, "code": "roon.stale", "message": "The Roon list has changed"}
+        if key: k["cur"] = k["cur"][:level + 1] + [key]
+        else: k["cur"] = k["cur"][:level + 1]
+    here = k["cur"][-1]
+    title, rows = _roon_node(here)
+    rows = [dict(r, kind="play" if r["kind"] == "action" else r["kind"]) for r in rows]
     offset = int(offset or 0)
-    return {"ok": True, "title": title, "subtitle": "", "level": len(k["cur"]) - 1, "total": len(rows),
-            "offset": offset, "items": rows[offset:offset + 100]}
+    if here not in _ROON_LISTS: _ROON_LISTS.append(here)
+    album = here.startswith("lib/albums/")
+    return {"ok": True, "title": title, "subtitle": "Artist %d" % (int(here.rsplit("/", 1)[1]) % 17) if album else "",
+            "image": _ROON_IMG.replace("300", "600") % here.replace("/", "-") if album else "",
+            "level": len(k["cur"]) - 1, "total": len(rows), "offset": offset, "items": rows[offset:offset + 100],
+            "list": _ROON_LISTS.index(here) + 1, "path": _roon_path(here), "album": album and offset == 0}
 
-def mock_roon_play(key):
+def mock_roon_play(key, path=None, action="play"):
     k = STATE["roon_link"]
+    if path: key = _roon_walk(path) or ""
+    print("mock: roon play", action, key, flush=True)
     if not _roon_on() or not key: return {"ok": False, "success": False, "code": "roon.notPlayable", "message": "This cannot be played"}
+    if action in ("queue", "next") and k["now"]: return {"ok": True, "success": True}
     album = key.split("/")[2] if key.startswith("lib/albums/") else "1"
     last = key.rsplit("/", 1)[-1]
     title = "Track %s" % last[1:] if last.startswith("t") and last[1:].isdigit() else "Track 1"
-    k["now"] = {"title": title, "artist": "Artist %s" % album, "album": "Album %s" % album, "key": key,
+    k["now"] = {"title": title, "artist": "Artist %s" % album, "album": "Album %03d" % int(album) if album.isdigit() else album, "key": key,
                 "started": time.time(), "at": 0.0, "state": "play", "duration": 245}
     STATE["mode"] = "pause" if STATE.get("mode") == "play" else STATE.get("mode")      # the arbiter pauses Lyrion
     return {"ok": True, "success": True}
@@ -887,9 +926,9 @@ class H(BaseHTTPRequestHandler):
                   "/vu_style": lambda: VU_API.set_vu_style(data.get("style"))}.get(u.path)
             if fn: return self._json(fn())
         if port == 8000 and u.path == "/roon/browse":
-            return self._json(mock_roon_browse(data.get("key") or "", data.get("level"), data.get("offset")))
+            return self._json(mock_roon_browse(data.get("key") or "", data.get("level"), data.get("offset"), data.get("list"), data.get("path")))
         if port == 8000 and u.path == "/roon/play":
-            return self._json(mock_roon_play(data.get("key") or ""))
+            return self._json(mock_roon_play(data.get("key") or "", data.get("path"), data.get("action") or "play"))
         if port == 8000 and u.path == "/roon/control":
             return self._json(mock_roon_control(data.get("action"), data.get("value")))
         if port == 8000 and u.path == "/roon/zone":
@@ -1083,6 +1122,9 @@ class H(BaseHTTPRequestHandler):
                     META["settings"]["location"] = where
                 return self._json(meta_settings())
             if u.path == "/api/meta/cache/clear": META["seen"].clear(); return self._json({"ok": True})
+            if u.path == "/api/meta/album/external":         # an album that is not in the library (Roon)
+                print("mock: meta external", data.get("title"), len(data.get("tracks") or []), flush=True)
+                return self._json(*meta_get("/api/meta/album", {"album_id": ["454"]}))
             if u.path == "/api/meta/album/pin":
                 print("mock: meta pin", data, flush=True)
                 META["seen"].discard("album-%s" % data.get("album_id")); return self._json({"status": "pending"})
