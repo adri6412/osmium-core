@@ -29,8 +29,7 @@ Item {
     // Album e novità a griglia come sempre; i menu di app/servizi (radio, app,
     // voci di plugin, menu Jive) ora anch'essi a tessere quadrate.
     // the Roon library (PluginItems with the "roon" command): tiles and album
-    // cards like a streaming service, plain rows for a list of tracks; no
-    // Cover Flow nor CD changer, whose discs load through Lyrion
+    // cards like a streaming service, plain rows for a list of tracks
     readonly property bool roon: view === LibraryModel.PluginItems && Library.pluginCmd === "roon"
     readonly property bool grid: view === LibraryModel.Albums || view === LibraryModel.NewMusic
                                || view === LibraryModel.Radios || view === LibraryModel.Apps
@@ -45,7 +44,7 @@ Item {
                                     || (view === LibraryModel.PluginItems && Library.pluginAlbumList)
     // the albums as Cover Flow instead of the grid (Settings → Library, or
     // the button in the crumb bar)
-    readonly property bool coverflow: albumGrid && !roon && !!Ui.app && Ui.app.albumView === "coverflow"
+    readonly property bool coverflow: albumGrid && !!Ui.app && Ui.app.albumView === "coverflow"
     // ...or as the discs of the CD changer, to load and play (ChangerView)
     readonly property bool changer: albumGrid && !roon && !!Ui.app && Ui.app.albumView === "changer"
     // menu di navigazione (radio, app, voci di plugin, menu Jive): NON sono

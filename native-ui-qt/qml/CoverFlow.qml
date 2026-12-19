@@ -35,8 +35,9 @@ Item {
     Timer { id: openGuard; interval: 1500; onTriggered: if (root.visible) root.opening = false }
     // local albums carry an artwork_track_id (art); plugin albums carry their
     // cover as a Lyrion icon string (icon) that Api.imageUrl resolves to a URL
+    // (a Roon cover is listed at 300 px, enough for a card: here it is asked bigger)
     function srcOf(it) { return it && it.art ? Api.lmsBase + "/music/" + it.art + "/cover?size=" + px
-                              : it && it.icon ? Api.imageUrl(it.icon) : "" }
+                              : it && it.icon ? Api.imageUrl(it.icon).replace("width=300&height=300", "width=600&height=600") : "" }
 
     // ─── geometry ──────────────────────────────────────────────────────────
     // the front cover's side, from the height (cover + reflection + the

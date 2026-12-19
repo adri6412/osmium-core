@@ -34,7 +34,7 @@ Item {
     readonly property bool albumGridView: !isPage
                                && (view === LibraryModel.Albums || view === LibraryModel.NewMusic
                                    || view === LibraryModel.Recommended
-                                   || (view === LibraryModel.PluginItems && Library.pluginAlbumList && !inRoon))
+                                   || (view === LibraryModel.PluginItems && Library.pluginAlbumList))
     // the Roon library: browsed like a plugin (cmd "roon"), served by our API
     readonly property bool inRoon: view === LibraryModel.PluginItems && String(cur.p1) === "roon"
     property bool msearchOpen: false
@@ -965,8 +965,10 @@ Item {
         case LibraryModel.PluginItems: {
             var cmd = cur.p1
             if (cmd === "roon") {
-                if (it.hasItems && !onPlay) goView(LibraryModel.PluginItems, it.text, "roon", (Library.info.level || 0) + "|" + it.id)
-                else roonPlay(it)
+                if (it.hasItems && !onPlay) {
+                    Qt.callLater(hero.drop)            // Cover Flow's cover opens a list, not a page
+                    goView(LibraryModel.PluginItems, it.text, "roon", (Library.info.level || 0) + "|" + it.id)
+                } else roonPlay(it)
                 break
             }
             // a db: library favorite is resolved to its real object (issue #125)
@@ -1618,6 +1620,8 @@ Item {
                             visible = true
                             giveUp.restart(); swell.restart()
                         }
+                        // what it opened is not a page with a cover to land on
+                        function drop() { if (!visible) return; swell.stop(); giveUp.stop(); fadeOut.restart() }
                         // 🚨 not a Cover: its sourceSize follows the width, and an
                         // item that grows every frame would reload the picture every
                         // frame and never show it. Fixed textures, scaled by the GPU.
