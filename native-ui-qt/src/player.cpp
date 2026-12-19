@@ -434,8 +434,10 @@ void Player::pollRoon() {
         m_roonInFlight = false;
         const QVariantMap r = ok ? data.toMap() : QVariantMap();
         const bool linked = r.value("linked").toBool();
-        if (linked != m_roonLinked) { m_roonLinked = linked; emit roonLinkedChanged(); }
-        const bool active = r.value("active").toBool();
+        const QString zone = S(r, "zone");
+        if (linked != m_roonLinked || zone != m_roonZone) { m_roonLinked = linked; m_roonZone = zone; emit roonLinkedChanged(); }
+        if (!r.value("active").toBool()) m_roonHidden = false;     // Roon stopped: its next start is shown again
+        const bool active = r.value("active").toBool() && !m_roonHidden;
         if (!active) {
             if (!m_roon) return;
             // back to Lyrion: its next status differs from what is shown and repaints everything
@@ -488,6 +490,12 @@ void Player::pollRoon() {
         if (art != m_artworkUrl) { m_artworkUrl = art; emit artworkChanged(); }
         if (m_favorite || m_favAvail) { m_favorite = false; m_favAvail = false; m_favKey.clear(); emit favoriteChanged(); }
     }, 4000);
+}
+
+void Player::showRoon(bool on) {
+    m_roonHidden = !on;
+    if (on && !m_roon) roonControl("play");     // the arbiter pauses Lyrion and frees the DAC
+    m_lastRoon = 0;                             // ask /roon/now again at once
 }
 
 void Player::roonControl(const QString &action, const QVariant &value) {

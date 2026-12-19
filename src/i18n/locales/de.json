@@ -438,6 +438,8 @@
     "moveRefused": "Musik konnte nicht verschoben werden",
     "moved": "Musik auf {name} verschoben",
     "noOtherPlayers": "Kein weiterer Player auf diesem Lyrion",
+    "roonUnavailable": "Roon ist gerade nicht erreichbar",
+    "roonNothingQueued": "Keine Warteschlange in Roon: Musik über die Roon-Kachel wählen",
     "chooser": {
       "vuTitle": "VU-Meter",
       "vuHint": "Wähle einen Look: Die Anzeigen schalten sich ein",

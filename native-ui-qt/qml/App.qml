@@ -264,22 +264,43 @@ Item {
             if (!ok) return
             list = list || []
             list.sort(function(a, b) { return (b.isOwn ? 1 : 0) - (a.isOwn ? 1 : 0) })
-            if (list.length <= 1) { toast.show(Tr.t("player.noOtherPlayers")); return }
+            // Roon is not a Lyrion player, but to the owner it is one more
+            // thing this screen can drive: its zone closes the list.
+            var roonAt = Player.roonLinked ? list.length : -1
+            if (list.length + (roonAt >= 0 ? 1 : 0) <= 1) { toast.show(Tr.t("player.noOtherPlayers")); return }
+            var onRoon = Player.source === "roon"
             var labels = [], cur = -1
             for (var i = 0; i < list.length; i++) {
                 labels.push(list[i].isOwn ? list[i].name + " · " + Tr.t("player.thisDevice") : list[i].name)
-                if (list[i].id === Player.playerId) cur = i
+                if (!onRoon && list[i].id === Player.playerId) cur = i
+            }
+            if (roonAt >= 0) {
+                labels.push(Player.roonZone ? "Roon · " + Player.roonZone : "Roon")
+                if (onRoon) cur = roonAt
             }
             // The lead toggle "keep playing" (off by default) turns the pick
             // from "drive this player instead" into "move the music here", the
             // way the phone app does it. Picking the player already driven does
-            // nothing to move — it just stays driving it.
+            // nothing to move — it just stays driving it. Nothing moves to or
+            // from Roon either: its queue is its own.
             dialogs.pick(Tr.t("player.selectPlayer"), labels, cur, function(i, moveMusic) {
+                if (i === roonAt) { if (!onRoon) pickRoon(); return }
                 if (i < 0 || i >= list.length) return
                 var dst = list[i]
-                if (moveMusic && dst.id !== Player.playerId) moveMusicTo(dst)
+                if (onRoon) Player.showRoon(false)
+                if (moveMusic && !onRoon && dst.id !== Player.playerId) moveMusicTo(dst)
                 else Player.selectPlayer(dst.isOwn ? "" : dst.id, dst.name)
             }, Tr.t("player.keepPlaying"), false)
+        })
+    }
+
+    // Roon picked in the player picker: resume what its zone has queued. With
+    // nothing queued there is nothing to resume: say where to start from.
+    function pickRoon() {
+        Api.get(Api.apiBase + "/roon/now", function(ok, d) {
+            if (!ok || !d || !d.linked) { toast.show(Tr.t("player.roonUnavailable")); return }
+            if (!d.title && d.state === "stop") { toast.show(Tr.t("player.roonNothingQueued")); return }
+            Player.showRoon(true)
         })
     }
 

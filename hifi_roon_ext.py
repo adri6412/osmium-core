@@ -366,13 +366,14 @@ class RoonLink:
         out = {'active': False, 'state': 'stop', 'title': '', 'artist': '', 'album': '',
                'image': '', 'elapsed': 0, 'duration': 0, 'volume': None, 'muted': False,
                'can_seek': False, 'can_prev': False, 'can_next': False,
-               'shuffle': False, 'repeat': 'off', 'linked': False}
+               'shuffle': False, 'repeat': 'off', 'linked': False, 'zone': ''}
         api = self._ready()
         out['linked'] = api is not None and bool(self._output_id())
         zone = self._zone(api)
         if zone is None:
             return out
         try:
+            out['zone'] = zone.get('display_name') or ''     # named in the kiosk's player picker
             np = zone.get('now_playing') or {}
             lines = np.get('three_line') or {}
             state = zone.get('state') or 'stopped'

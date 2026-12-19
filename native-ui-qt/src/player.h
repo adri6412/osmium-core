@@ -41,6 +41,8 @@ class Player : public QObject {
     // the Roon extension is paired and knows which zone this unit is: the
     // browser shows the Roon tile
     Q_PROPERTY(bool roonLinked READ roonLinked NOTIFY roonLinkedChanged)
+    // the zone's name in Roon, for the player picker's Roon entry
+    Q_PROPERTY(QString roonZone READ roonZone NOTIFY roonLinkedChanged)
     // brano
     Q_PROPERTY(QString title READ title NOTIFY metaChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY metaChanged)
@@ -134,6 +136,7 @@ public:
     QString ownPlayerName() const { return m_ownName; }
     QString source() const { return m_roon ? QStringLiteral("roon") : QStringLiteral("lms"); }
     bool roonLinked() const { return m_roonLinked; }
+    QString roonZone() const { return m_roonZone; }
     bool isOwn() const { return m_pinnedId.isEmpty(); }
     QString title() const { return m_title; }
     QString artist() const { return m_artist; }
@@ -219,6 +222,11 @@ public:
     // The server's players for the picker: cb(ok, [{id, name, isOwn, connected}])
     Q_INVOKABLE void players(const QJSValue &cb);
     Q_INVOKABLE void cmd(const QVariantList &params);
+    // The player picker's Roon entry. true: Now Playing follows Roon, which is
+    // told to play if it is not already. false: the user picked a Lyrion
+    // player while Roon plays — Roon keeps playing, but the screen shows
+    // Lyrion until Roon stops (playing on our own Lyrion player stops it).
+    Q_INVOKABLE void showRoon(bool on);
     Q_INVOKABLE void stopPlayback();                 // the remote's stop key: Lyrion or Roon
     bool holdStarts() const { return m_holdStarts; }
     void setHoldStarts(bool on) { if (on != m_holdStarts) { m_holdStarts = on; emit holdStartsChanged(); } }
@@ -297,6 +305,8 @@ private:
     bool m_roon = false, m_roonLinked = false, m_roonInFlight = false, m_roonVolFixed = false;
     // what the DAC is fed while Roon plays (/roon/now "output"): "pcm", "dsd" or empty
     QString m_roonOutKind, m_roonOutDsd;
+    QString m_roonZone;
+    bool m_roonHidden = false;      // Roon plays but the user asked to see Lyrion
     int m_roonOutBits = 0, m_roonOutRate = 0;
     qint64 m_lastRoon = 0;
     // diagnostica del mancato collegamento (vedi le proprietà omonime); parte

@@ -435,6 +435,8 @@
     "thisDevice": "cet appareil",
     "controlling": "Pilotage de {{name}}",
     "noOtherPlayers": "Aucun autre lecteur sur ce Lyrion",
+    "roonUnavailable": "Roon est injoignable pour le moment",
+    "roonNothingQueued": "Rien dans la file d'attente Roon : choisissez la musique depuis la tuile Roon",
     "chooser": {
       "vuTitle": "Vumètres",
       "vuHint": "Choisissez un style : les vumètres s'affichent",

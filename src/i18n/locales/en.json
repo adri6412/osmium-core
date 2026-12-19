@@ -438,6 +438,8 @@
     "moveRefused": "Couldn't move the music",
     "moved": "Music moved to {name}",
     "noOtherPlayers": "No other player on this Lyrion",
+    "roonUnavailable": "Roon is not reachable right now",
+    "roonNothingQueued": "Nothing queued in Roon: pick some music from the Roon tile",
     "chooser": {
       "vuTitle": "VU meters",
       "vuHint": "Pick a look: the meters come on",

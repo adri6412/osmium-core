@@ -437,7 +437,7 @@ class NowAndControlTests(LinkCase):
     def test_now_playing_shape(self):
         link = self.link()
         self.api.zone.update(
-            state='playing', seek_position=42, is_seek_allowed=True, is_next_allowed=True,
+            state='playing', display_name='Salotto', seek_position=42, is_seek_allowed=True, is_next_allowed=True,
             settings={'shuffle': True, 'loop': 'loop_one'},
             now_playing={'three_line': {'line1': 'So What', 'line2': 'Miles Davis', 'line3': 'Kind of Blue'},
                          'length': 545, 'seek_position': 40, 'image_key': 'img1'})
@@ -450,6 +450,7 @@ class NowAndControlTests(LinkCase):
         self.assertEqual((now['shuffle'], now['repeat']), (True, 'one'))
         self.assertIn('img1', now['image'])
         self.assertTrue(now['linked'])
+        self.assertEqual(now['zone'], 'Salotto')        # the kiosk's player picker names it
 
     def test_fixed_volume_output_has_no_volume(self):
         link = self.link()
