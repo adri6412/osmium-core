@@ -46,7 +46,7 @@ Item {
     // the button in the crumb bar)
     readonly property bool coverflow: albumGrid && !!Ui.app && Ui.app.albumView === "coverflow"
     // ...or as the discs of the CD changer, to load and play (ChangerView)
-    readonly property bool changer: albumGrid && !roon && !!Ui.app && Ui.app.albumView === "changer"
+    readonly property bool changer: albumGrid && !!Ui.app && Ui.app.albumView === "changer"
     // menu di navigazione (radio, app, voci di plugin, menu Jive): NON sono
     // liste di album, quindi niente card quadrata con copertina ma la stessa
     // tessera larga (icona + etichetta) della home della libreria locale, così

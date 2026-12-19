@@ -112,7 +112,19 @@ Item {
     // the Recommended grid mixes local albums (an album_id disc, like the
     // library) and streaming ones (no id: a disc that rides on its stable url)
     readonly property bool recMode: Library.view === LibraryModel.Recommended
+    // The Roon library: a disc is the way to its album by names from the top
+    // of Roon's library (the row keys do not outlive the list), and it is told
+    // from the others by that way (keyOf), not by a key.
+    readonly property bool roonMode: Library.view === LibraryModel.PluginItems && Library.pluginCmd === "roon"
+    function roonPath(it) { return ((Library.info && Library.info.path) || []).concat([[it.text || "", it.sub || ""]]) }
+    // what tells this row's disc from the others in `chosen` and in the flights
+    function keyOf(it) {
+        if (!it) return ""
+        return root.roonMode ? "r:" + JSON.stringify(root.roonPath(it)) : String(it.id || it.url || "")
+    }
     function discFor(it) {
+        if (root.roonMode) return { roon: true, path: root.roonPath(it), title: it.text || "", sub: it.sub || "",
+                                    artUrl: it.icon ? Api.imageUrl(it.icon) : "" }
         if (root.pluginMode) return { cmd: Library.pluginCmd, item: String(it.id), title: it.text || "",
                                       artUrl: it.icon ? Api.imageUrl(it.icon) : "" }
         // a streaming recommendation has no local album id: it rides on its url
@@ -121,7 +133,7 @@ Item {
         return null   // local album: the chosen row (id/text/art) is itself the disc
     }
     function fromChanger() {
-        chosen = Ui.app ? Ui.app.changerDiscs.map(function(d) { return { id: d.id || "", text: d.title, art: d.art || "", disc: d } }) : []
+        chosen = Ui.app ? Ui.app.changerDiscs.map(function(d) { return { id: d.roon ? Ui.app.changerUid(d) : d.id || "", text: d.title, art: d.art || "", disc: d } }) : []
     }
     function uidOf(c) { return c.disc ? Ui.app.changerUid(c.disc) : "a:" + c.id }
     Component.onCompleted: fromChanger()
@@ -146,7 +158,7 @@ Item {
     // the disc in front is already in the changer: its gold ring is its mark
     readonly property bool curChosen: {
         var it = (rev, chosen, count > 0 ? Library.get(cur) : null)
-        return !!it && chosenAt(String(it.id)) >= 0
+        return !!it && chosenAt(root.keyOf(it)) >= 0
     }
     function flightOf(id) {
         for (var i = 0; i < flights.count; i++) if (flights.get(i).albumId === id) return i
@@ -156,18 +168,22 @@ Item {
         var it = Library.get(k)
         // a streaming recommendation carries no id, only a playable url: key it
         // on that so the gold ring, flights and chosen list still track it
-        var id = it ? String(it.id || it.url || "") : ""
+        var id = root.keyOf(it)
         if (!it || !id) return
         if (flightOf(id) >= 0) return
         var i = chosenAt(id)
         if (i >= 0) { var c = chosen.slice(); c.splice(i, 1); chosen = c; return }
+        // Roon's discs play from Roon's queue, the others from Lyrion's: the
+        // changer holds one kind, the first disc of the other kind empties it
+        if (chosen.length && (!!chosen[0].disc && !!chosen[0].disc.roon) !== root.roonMode) chosen = []
         if (chosen.length + flights.count >= 101) { Ui.toast.show(Tr.t("player.changer.full")); return }
         // the changer turns its file to the next empty slot while the disc flies
         if (changer.scene && changer.scene.prepare) changer.scene.prepare(chosen.length + flights.count)
         var d = discFor(it)
         flights.append({ albumId: id, text: it.text, art: it.art || "", sub: it.sub || "",
                          artUrl: d && d.artUrl ? d.artUrl : "", cmd: d ? (d.cmd || "") : "",
-                         item: d ? (d.item || "") : "", url: d ? (d.url || "") : "" })
+                         item: d ? (d.item || "") : "", url: d ? (d.url || "") : "",
+                         roon: d && d.roon ? JSON.stringify(d.path) : "" })
     }
     // a disc reached the window: it is in the changer now
     function landed(id) {
@@ -180,7 +196,8 @@ Item {
         var c = chosen.slice()
         var rec = { id: it.albumId, text: it.text, art: it.art, sub: it.sub }
         // a plugin album rides on its own disc record (cmd + item, cover artUrl)
-        if (it.cmd && it.item) rec.disc = { cmd: it.cmd, item: it.item, title: it.text, artUrl: it.artUrl || "" }
+        if (it.roon) rec.disc = { roon: true, path: JSON.parse(it.roon), title: it.text, sub: it.sub, artUrl: it.artUrl || "" }
+        else if (it.cmd && it.item) rec.disc = { cmd: it.cmd, item: it.item, title: it.text, artUrl: it.artUrl || "" }
         // a streaming recommendation rides on its stable url (no cmd/item)
         else if (it.url) rec.disc = { url: it.url, title: it.text, artUrl: it.artUrl || "" }
         c.push(rec)
@@ -300,7 +317,7 @@ Item {
                 readonly property real a: Math.max(-1, Math.min(1, d))
                 readonly property bool has: k >= 0 && k < root.count
                 readonly property var it: (root.rev, has ? Library.get(k) : null)
-                readonly property int order: (root.chosen, it ? root.chosenAt(it.id) : -1)
+                readonly property int order: (root.chosen, it ? root.chosenAt(root.keyOf(it)) : -1)
                 readonly property bool front: Math.abs(d) < 0.5
                 visible: has && Math.abs(d) <= root.side + 0.5
                 x: root.cx - root.cs / 2 + (Math.abs(d) < 1 ? d * root.off : (d > 0 ? 1 : -1) * (root.off + (Math.abs(d) - 1) * root.gap))
