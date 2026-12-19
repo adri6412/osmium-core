@@ -22,6 +22,7 @@ directly, so only one can play. The link arbitrates "last one to start wins":
 State: /etc/hifi-player/roon.json — the pairing token Roon issued, the Roon
 Server it belongs to, and which Roon output is this box.
 """
+import collections
 import json
 import os
 import threading
@@ -37,7 +38,22 @@ _RETRY_DISCOVERY = 10       # seconds between searches for a Roon Server
 _RECONNECT_AFTER = 120      # seconds a paired link may stay down before a new search
 _DAC_WAIT = 8.0             # squeezelite keeps the device ~5 s after a pause (-C 5)
 
+MAX_ROWS = 5000             # how far a row is searched by name in a list
+KEPT_ROWS = 30000           # row names remembered (the kiosk shows up to 5000 per list)
+KEPT_LISTS = 256            # lists remembered by id
+
 _KINDS = {'list': 'list', 'action_list': 'play', 'action': 'action', 'header': 'header'}
+# what Roon calls the rows of an action list
+_ACTIONS = {'play': ('play now',), 'next': ('add next', 'play next'), 'queue': ('queue', 'add to queue')}
+
+
+class _Copy:
+    """One hand-out of a Roon list. Its row keys die with it; `path`, the
+    (title, subtitle) of the rows opened from the root to reach it, does not."""
+    __slots__ = ('id', 'level', 'path')
+
+    def __init__(self, id, level, path):
+        self.id, self.level, self.path = id, level, path
 
 
 def library_available():
@@ -133,7 +149,11 @@ class RoonLink:
         self._browse_lock = threading.Lock()    # Roon's browse session is one cursor
         self._next_refill = 0.0
         self._refill = _refill_zones
-        self._opened = None                     # (key, level, list level) of the last row opened
+        self._opened = None                     # (key, the list it opened) of the last row opened
+        self._copy_seq = 0
+        self._stack = {}                        # level -> the list copy Roon's cursor has there
+        self._copies = collections.OrderedDict()    # id -> list copy, the latest ones
+        self._names = collections.OrderedDict()     # row key -> (its list copy, title, subtitle, index)
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread = None
@@ -462,8 +482,11 @@ class RoonLink:
     # Roon's browse session is one cursor per extension, and row keys are only
     # good for the copy of a list they came with: pop_all, refresh_list and
     # opening a row hand out new keys, while popping back to a list keeps its
-    # old ones. So the cursor is only ever moved with pop_levels (0 = "where am
-    # I"), and a list is re-keyed only when the kiosk is about to get it afresh.
+    # old ones. Roon also forgets the whole session now and then. What does
+    # not change is the names, so every row handed to the kiosk is remembered
+    # with its title and the titles that lead to its list: a key that Roon no
+    # longer takes is found again by walking those names from the root, and
+    # the kiosk never notices. 'stale' is left for a row that is really gone.
 
     def _browse(self, api, **opts):
         opts.update(hierarchy='browse', zone_or_output_id=self._output_id())
@@ -475,6 +498,10 @@ class RoonLink:
         lst = r.get('list')
         return lst if r.get('action') == 'list' and lst is not None else None
 
+    def _trim(self, level):
+        for lv in [x for x in self._stack if x > level]:
+            del self._stack[lv]
+
     def _goto(self, api, level):
         """Bring Roon's browse cursor back to list `level` without touching
         that list's keys; its header, or None when the session is gone."""
@@ -484,26 +511,139 @@ class RoonLink:
             return None
         if cur > level:
             lst = self._list(self._browse(api, pop_levels=cur - level))
+        if lst is not None:
+            self._trim(level)
         return lst
 
-    def _rows(self, api, offset, count):
+    def _new_copy(self, lst, path):
+        """Note the list Roon just handed out: it replaces whatever was at its level and below."""
+        self._copy_seq += 1
+        copy = _Copy(self._copy_seq, int(lst.get('level') or 0), tuple(path))
+        self._trim(copy.level - 1)
+        self._stack[copy.level] = copy
+        self._copies[copy.id] = copy
+        while len(self._copies) > KEPT_LISTS:
+            self._copies.popitem(last=False)
+        return copy
+
+    def _items(self, api, offset, count):
         r = api.browse_load({'hierarchy': 'browse', 'offset': offset, 'count': count}) or {}
+        return r.get('items') or []
+
+    def _rows(self, api, offset, count, copy=None):
+        """Rows of the list under the cursor; with `copy`, remembered as rows of that list."""
         rows = []
-        for it in r.get('items') or []:
+        for i, it in enumerate(self._items(api, offset, count)):
             if it.get('input_prompt'):
                 continue                        # search boxes: not offered on the kiosk yet
             key = it.get('item_key') or ''
             kind = _KINDS.get(it.get('hint'), 'list' if key else 'header')
             image = api.get_image(it['image_key'], 'fit', 300, 300) if it.get('image_key') else ''
-            rows.append({'title': it.get('title') or '', 'subtitle': it.get('subtitle') or '',
-                         'image': image, 'key': key, 'kind': kind})
+            row = {'title': it.get('title') or '', 'subtitle': it.get('subtitle') or '',
+                   'image': image, 'key': key, 'kind': kind}
+            rows.append(row)
+            if copy is not None and key:
+                self._names[key] = (copy, row['title'], row['subtitle'], offset + i)
+        while len(self._names) > KEPT_ROWS:
+            self._names.popitem(last=False)
         return rows
 
-    def browse(self, key='', level=0, offset=0, count=PAGE):
-        """List a level of the Roon library. With `key`: open that row, which
-        belongs to list `level`. Without: show list `level` again (0 = root).
-        Answers {ok, title, subtitle, level, total, offset, items} or
-        {ok: False, code}: 'offline', 'noZone', 'stale' (go back to the root)."""
+    def _find(self, api, title, subtitle, index=None):
+        """Key of the row called `title` in the list under the cursor: where it
+        was last seen first, then the whole list (same subtitle preferred)."""
+        if index is not None:
+            for it in self._items(api, index, 1):
+                if (it.get('title') or '') == title and (it.get('subtitle') or '') == subtitle and it.get('item_key'):
+                    return it['item_key']
+        same_title = ''
+        for offset in range(0, MAX_ROWS, PAGE):
+            items = self._items(api, offset, PAGE)
+            for it in items:
+                if (it.get('title') or '') != title or not it.get('item_key') or it.get('input_prompt'):
+                    continue
+                if (it.get('subtitle') or '') == subtitle:
+                    return it['item_key']
+                same_title = same_title or it['item_key']
+            if len(items) < PAGE:
+                break
+        return same_title
+
+    def _walk(self, api, path):
+        """Put the cursor on the list reached by opening the rows named in
+        `path` ((title, subtitle), from the root), starting from the deepest
+        list on that way Roon still has. → (list header, its copy) or None."""
+        path = tuple(path)
+        lst = start = None
+        for level in sorted(self._stack, reverse=True):
+            copy = self._stack[level]
+            if copy.path == path[:len(copy.path)]:
+                lst = self._goto(api, level)
+                start = copy
+                break
+        if lst is None:
+            self._stack.clear()
+            lst = self._list(self._browse(api, pop_all=True))
+            if lst is None:
+                return None
+            start = self._new_copy(lst, ())
+        for title, subtitle in path[len(start.path):]:
+            key = self._find(api, title, subtitle)
+            lst = self._list(self._browse(api, item_key=key)) if key else None
+            if lst is None:
+                return None
+            start = self._new_copy(lst, start.path + ((title, subtitle),))
+        return lst, start
+
+    def _show(self, api, copy):
+        """The cursor on a list handed out before: popped back to, or walked to again."""
+        if self._stack.get(copy.level) is copy:
+            lst = self._goto(api, copy.level)
+            if lst is not None:
+                return lst, copy
+        return self._walk(api, copy.path)
+
+    def _open_row(self, api, key='', path=None):
+        """Open a row: the one with this key, or the last one named in `path`.
+        → (Roon's answer, the copy of the list the row is in, (title, subtitle)),
+        or None when the row cannot be found any more."""
+        if path is not None:
+            if not path:
+                return None
+            copy, (title, subtitle), index, parent = None, path[-1], None, tuple(path[:-1])
+        else:
+            row = self._names.get(key)
+            if row is None:
+                return None
+            copy, title, subtitle, index = row
+            parent = copy.path
+        if copy is not None and self._stack.get(copy.level) is copy and self._goto(api, copy.level) is not None:
+            r = self._browse(api, item_key=key)
+            if r:
+                return r, copy, (title, subtitle)
+            self._stack.clear()                 # Roon no longer knows that list: its session started over
+        got = self._walk(api, parent)
+        if got is None:
+            return None
+        found = self._find(api, title, subtitle, index)
+        r = self._browse(api, item_key=found) if found else {}
+        return (r, got[1], (title, subtitle)) if r else None
+
+    @staticmethod
+    def _path(path):
+        """A path as the kiosk sends it back ([[title, subtitle], …]), or None."""
+        try:
+            return None if path is None else tuple((str(t), str(s)) for t, s in path)
+        except (TypeError, ValueError):
+            return ()
+
+    def browse(self, key='', level=0, offset=0, count=PAGE, list_id=0, path=None):
+        """List a level of the Roon library. With `key`: open that row. With
+        `list_id`: a list handed out before (its further pages, or showing it
+        again). With `path`: the list reached by those row names from the
+        root. Otherwise list `level` as the cursor has it (0 = the root, afresh).
+        Answers {ok, title, subtitle, image, level, total, offset, items, list,
+        path, album} or {ok: False, code}: 'offline', 'noZone', 'stale' (that
+        row or list is gone: go back to the root)."""
         api = self._ready()
         if api is None:
             return {'ok': False, 'code': 'offline'}
@@ -511,61 +651,95 @@ class RoonLink:
             return {'ok': False, 'code': 'noZone'}
         level, offset = max(0, int(level or 0)), max(0, int(offset or 0))
         count = max(1, min(200, int(count or PAGE)))
+        path = self._path(path)
         with self._browse_lock:
             try:
-                lst = None
-                if not key and level == 0:
+                got = None
+                if path is not None:
+                    got = self._walk(api, path)
+                elif list_id:
+                    copy = self._copies.get(int(list_id))
+                    got = None if copy is None else self._show(api, copy)
+                elif key:
+                    if offset and self._opened and self._opened[0] == key:
+                        got = self._show(api, self._opened[1])      # a further page of the list just opened
+                    else:
+                        opened = self._open_row(api, key=key)
+                        lst = None if opened is None else self._list(opened[0])
+                        if lst is not None:
+                            got = lst, self._new_copy(lst, opened[1].path + (opened[2],))
+                            self._opened = (key, got[1])
+                elif level == 0:
                     self._opened = None
+                    self._stack.clear()
                     lst = self._list(self._browse(api, pop_all=True))
-                elif key and offset and self._opened and self._opened[:2] == (key, level):
-                    lst = self._goto(api, self._opened[2])      # a further page of the list just opened
-                if lst is None and (key or level):
-                    lst = self._goto(api, level)
-                    if lst is not None and key:
-                        lst = self._list(self._browse(api, item_key=key))
-                        self._opened = None if lst is None else (key, level, int(lst.get('level') or 0))
-                if lst is None:
+                    got = None if lst is None else (lst, self._new_copy(lst, ()))
+                elif level in self._stack:
+                    got = self._show(api, self._stack[level])
+                if got is None:
                     return {'ok': False, 'code': 'stale'}
+                lst, copy = got
+                rows = self._rows(api, offset, count, copy)
+                image = api.get_image(lst['image_key'], 'fit', 600, 600) if lst.get('image_key') else ''
+                # an album or a playlist: a cover, "Play Album" first, then nothing but tracks
+                album = bool(image and not offset and len(rows) > 1 and all(r['kind'] == 'play' for r in rows))
                 return {'ok': True, 'title': lst.get('title') or '', 'subtitle': lst.get('subtitle') or '',
-                        'level': int(lst.get('level') or 0), 'total': int(lst.get('count') or 0),
-                        'offset': offset, 'items': self._rows(api, offset, count)}
+                        'image': image, 'level': copy.level, 'total': int(lst.get('count') or 0),
+                        'offset': offset, 'items': rows, 'list': copy.id,
+                        'path': [list(p) for p in copy.path], 'album': album}
             except Exception:
                 log.exception("roon browse failed")
                 return {'ok': False, 'code': 'stale'}
 
-    def play(self, key, level=0):
-        """Play row `key` of list `level` on the Osmium zone, now. The browse
-        cursor is left on list `level`, so the kiosk's view stays valid."""
+    @staticmethod
+    def _pick_action(rows, action):
+        """The row of an action list that does `action` ('play', 'next', 'queue')."""
+        acts = [x for x in rows if x['kind'] == 'action' and x['key']]
+        for x in acts:
+            if x['title'].strip().lower() in _ACTIONS[action]:
+                return x
+        if action == 'play':
+            return acts[0] if acts else None
+        # other wording: Roon's own order is Play Now, Add Next, Queue, Start Radio
+        return acts[{'next': 1, 'queue': 2}[action]] if len(acts) >= 4 else None
+
+    def play(self, key='', level=0, action='play', path=None):
+        """Play a row on the Osmium zone: the one with this `key`, or the last
+        one named in `path`. `action`: 'play' (now), 'next' or 'queue'. The
+        browse cursor is left on the row's list, so the kiosk's view stays valid."""
         api = self._ready()
         if api is None:
             return {'ok': False, 'code': 'offline'}
         if not self._output_id():
             return {'ok': False, 'code': 'noZone'}
-        level = max(0, int(level or 0))
+        action = action if action in _ACTIONS else 'play'
+        path = self._path(path)
         with self._browse_lock:
             try:
-                if self._goto(api, level) is None:
+                opened = self._open_row(api, key=key, path=path)
+                if opened is None:
                     return {'ok': False, 'code': 'stale'}
-                self._free_dac_for_roon()
-                done, firing = False, False
-                for _ in range(3):              # row → its actions → "Play Now"
-                    r = self._browse(api, item_key=key)
-                    if firing:                  # Roon answers with the list it fell back to, or a message
-                        done = bool(r) and not r.get('is_error')
-                        break
+                r, home = opened[0], opened[1]
+                if action == 'play':
+                    self._free_dac_for_roon()
+                done = False
+                for _ in range(2):              # the row → its actions → "Play Now"
                     lst = self._list(r)
                     if lst is None:
                         break
                     rows = self._rows(api, 0, 20)
-                    if lst.get('hint') == 'action_list':
-                        step = next((x for x in rows if x['kind'] == 'action' and x['key']), None)
-                        firing = True
+                    firing = lst.get('hint') == 'action_list'
+                    if firing:
+                        step = self._pick_action(rows, action)
                     else:                       # an album, a playlist…: its "Play …" row comes first
                         step = next((x for x in rows[:3] if x['kind'] == 'play' and x['key']), None)
                     if step is None:
                         break
-                    key = step['key']
-                self._goto(api, level)
+                    r = self._browse(api, item_key=step['key'])
+                    if firing:                  # Roon answers with the list it fell back to, or a message
+                        done = bool(r) and not r.get('is_error')
+                        break
+                self._goto(api, home.level)
                 return {'ok': True} if done else {'ok': False, 'code': 'notPlayable'}
             except Exception:
                 log.exception("roon play failed")

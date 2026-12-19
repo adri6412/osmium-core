@@ -11909,18 +11909,25 @@ def set_roon_zone(output_id):
         return dict(get_roon_status(), **_roon_fail('zoneFailed'))
     return dict(get_roon_status(), success=True)
 
-def roon_browse(key, level, offset):
+def _roon_path(path):
+    # [[title, subtitle], …] from the root, or None when the caller sent none
+    if not isinstance(path, list):
+        return None
+    return [(str(p[0]), str(p[1])) for p in path if isinstance(p, list) and len(p) == 2]
+
+def roon_browse(key, level, offset, list_id=0, path=None):
     link = _roon_link
     if link is None:
         return _roon_fail('offline')
-    r = link.browse(key=str(key or ''), level=int(level or 0), offset=max(0, int(offset or 0)))
+    r = link.browse(key=str(key or ''), level=int(level or 0), offset=max(0, int(offset or 0)),
+                    list_id=int(list_id or 0), path=_roon_path(path))
     return r if r.get('ok') else _roon_fail(r.get('code') or 'offline')
 
-def roon_play(key, level):
+def roon_play(key, level, action='play', path=None):
     link = _roon_link
     if link is None:
         return _roon_fail('offline')
-    r = link.play(str(key or ''), level=int(level or 0))
+    r = link.play(str(key or ''), level=int(level or 0), action=str(action or 'play'), path=_roon_path(path))
     return {'ok': True, 'success': True} if r.get('ok') else _roon_fail(r.get('code') or 'notPlayable')
 
 def roon_control(action, value):
@@ -11974,12 +11981,13 @@ def _roon_int(value):
 @app.route('/roon/browse', methods=['POST'])
 def api_roon_browse():
     data = request.get_json(silent=True) or {}
-    return jsonify(roon_browse(data.get('key'), _roon_int(data.get('level')), _roon_int(data.get('offset'))))
+    return jsonify(roon_browse(data.get('key'), _roon_int(data.get('level')), _roon_int(data.get('offset')),
+                               _roon_int(data.get('list')), data.get('path')))
 
 @app.route('/roon/play', methods=['POST'])
 def api_roon_play():
     data = request.get_json(silent=True) or {}
-    return jsonify(roon_play(data.get('key'), _roon_int(data.get('level'))))
+    return jsonify(roon_play(data.get('key'), _roon_int(data.get('level')), data.get('action'), data.get('path')))
 
 @app.route('/roon/control', methods=['POST'])
 def api_roon_control():

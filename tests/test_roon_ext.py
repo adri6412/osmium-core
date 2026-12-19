@@ -49,6 +49,7 @@ class FakeApi:
         self.zone = {'zone_id': 'z1', 'state': 'stopped', 'outputs': [
             {'output_id': OUT, 'volume': {'type': 'number', 'min': 0, 'max': 80, 'value': 20, 'is_muted': False}}]}
         self._zones = {'z1': self.zone}
+        self.tree = TREE
         self.stack, self.gens, self.gen = [TREE], [0], 0
         self.calls = []
         self.played = []
@@ -132,13 +133,15 @@ class FakeApi:
         lst = {'title': 'L%d' % (len(self.stack) - 1), 'level': len(self.stack) - 1, 'count': len(node)}
         if node and all(isinstance(v, str) for v in node.values()):
             lst['hint'] = 'action_list'
+        if 'So What' in node:
+            lst.update(title='Kind of Blue', subtitle='Miles Davis', image_key='img1')
         return {'action': 'list', 'list': lst}
 
     def browse_browse(self, opts):
         assert opts['hierarchy'] == 'browse' and opts['zone_or_output_id'] == OUT
         if opts.get('pop_all'):
             self.stack, self.gens = [], []
-            self._push(TREE)
+            self._push(self.tree)
         elif opts.get('refresh_list'):
             self.gen += 1
             self.gens[-1] = self.gen
@@ -328,13 +331,63 @@ class BrowseTests(LinkCase):
         # back on the root the kiosk still holds: its old rows open
         self.assertEqual(link.browse(key=root['items'][1]['key'], level=0)['level'], 1)
 
-    def test_lost_session_says_stale(self):
+    def roon_restarts(self):
+        self.api.browse_browse({'hierarchy': 'browse', 'zone_or_output_id': OUT, 'pop_all': True})
+
+    def test_lost_session_is_walked_again_by_names(self):
         link = self.link()
         root = link.browse()
-        link.browse(key=root['items'][0]['key'], level=0)
-        self.api.browse_browse({'hierarchy': 'browse', 'zone_or_output_id': OUT, 'pop_all': True})   # Roon restarted
-        self.assertEqual(link.browse(key='1:0', level=1), {'ok': False, 'code': 'stale'})
-        self.assertEqual(link.browse(key='9:9', level=0), {'ok': False, 'code': 'stale'})
+        lib = link.browse(key=root['items'][0]['key'], level=0)
+        albums = link.browse(key=lib['items'][0]['key'], level=1)
+        self.roon_restarts()
+        # the kiosk still shows the albums and taps one: none of its keys is good any more
+        album = link.browse(key=albums['items'][0]['key'], level=2)
+        self.assertEqual((album['ok'], album['title'], album['level']), (True, 'Kind of Blue', 3))
+        self.assertEqual([i['title'] for i in album['items']], ['Play Album', 'So What'])
+        self.roon_restarts()
+        again = link.browse(key=lib['items'][0]['key'], level=1)       # and a row two lists up
+        self.assertEqual([i['title'] for i in again['items']], ['Kind of Blue'])
+
+    def test_a_row_that_is_gone_says_stale(self):
+        link = self.link()
+        root = link.browse()
+        lib = link.browse(key=root['items'][0]['key'], level=0)
+        self.assertEqual(link.browse(key='9:9', level=0), {'ok': False, 'code': 'stale'})   # never handed out
+        self.api.tree = {'Qobuz': {'New Releases': {}}}                 # the library left Roon
+        self.roon_restarts()
+        self.assertEqual(link.browse(key=lib['items'][0]['key'], level=1), {'ok': False, 'code': 'stale'})
+        self.assertEqual(link.play(lib['items'][0]['key'], level=1), {'ok': False, 'code': 'stale'})
+
+    def test_a_key_of_another_list_is_not_opened_blindly(self):
+        link = self.link()
+        root = link.browse()
+        lib = link.browse(key=root['items'][0]['key'], level=0)
+        albums = link.browse(key=lib['items'][0]['key'], level=1)
+        # the cursor moves to another list of the same level, behind the kiosk's back
+        qobuz = link.browse(key=root['items'][1]['key'], level=0)
+        link.browse(key=qobuz['items'][0]['key'], level=1)
+        self.assertEqual(link.play(albums['items'][0]['key'], level=2), {'ok': True})
+        self.assertEqual(self.api.played, ['play:album:kob'])
+
+    def test_list_by_id_and_by_path(self):
+        link = self.link()
+        root = link.browse()
+        lib = link.browse(key=root['items'][0]['key'], level=0)
+        albums = link.browse(key=lib['items'][0]['key'], level=1)
+        self.assertEqual(albums['path'], [['Library', ''], ['Albums', '']])
+        self.assertFalse(albums['album'])
+        more = link.browse(list_id=albums['list'], offset=1)             # a further page: same list, same keys
+        self.assertEqual((more['list'], more['items']), (albums['list'], []))
+        self.roon_restarts()
+        shown = link.browse(list_id=albums['list'])                      # shown again after Roon forgot it
+        self.assertEqual([i['title'] for i in shown['items']], ['Kind of Blue'])
+        self.assertEqual(link.browse(list_id=9999)['code'], 'stale')
+        # a list from its names alone: what a disc kept in the changer has
+        other = self.link()
+        album = other.browse(path=albums['path'] + [['Kind of Blue', 'Miles Davis']])
+        self.assertEqual((album['title'], album['subtitle'], album['album']), ('Kind of Blue', 'Miles Davis', True))
+        self.assertIn('img1', album['image'])
+        self.assertEqual(other.browse(path=[['Library', ''], ['Nope', '']])['code'], 'stale')
 
     def test_offline(self):
         link = self.link()
@@ -362,6 +415,28 @@ class PlayTests(LinkCase):
         self.assertEqual(len(self.api.stack) - 1, 3)    # cursor back on the album
         self.assertEqual(link.play(album['items'][0]['key'], level=3), {'ok': True})
         self.assertEqual(self.api.played[-1], 'play:album:kob')
+
+    def test_queue_and_play_by_names(self):
+        link = self.link()
+        album = self.album(link)
+        self.assertEqual(link.play(album['items'][1]['key'], level=3, action='queue'), {'ok': True})
+        self.assertEqual(self.api.played, ['queue:track:sowhat'])
+        self.assertEqual(link.play(album['items'][1]['key'], level=3, action='next')['code'], 'notPlayable')
+        path = album['path']
+        self.assertEqual(path[-1], ['Kind of Blue', 'Miles Davis'])
+        other = self.link()
+        self.assertEqual(other.play(path=path, action='queue'), {'ok': True})
+        self.assertEqual(self.api.played[-1], 'queue:album:kob')
+        self.assertEqual(other.play(path=path), {'ok': True})
+        self.assertEqual(self.api.played[-1], 'play:album:kob')
+        self.assertEqual(other.play(path=[])['code'], 'stale')
+
+    def test_queueing_leaves_lyrion_alone(self):
+        link = self.link()
+        album = self.album(link)
+        self.lms, self.holder = 'play', 'squeezelite'
+        self.assertEqual(link.play(album['items'][1]['key'], level=3, action='queue'), {'ok': True})
+        self.assertEqual(self.lms, 'play')
 
     def test_action_that_roon_refuses(self):
         link = self.link()

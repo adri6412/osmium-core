@@ -271,13 +271,13 @@ class FakeLink:
     def now(self):
         return {'active': True, 'state': 'play', 'title': 'So What'}
 
-    def browse(self, key='', level=0, offset=0):
+    def browse(self, key='', level=0, offset=0, list_id=0, path=None):
         if key == 'gone':
             return {'ok': False, 'code': 'stale'}
         return {'ok': True, 'title': 'Roon', 'level': level, 'offset': offset, 'total': 1,
                 'items': [{'title': 'Library', 'key': '0:0', 'kind': 'list'}]}
 
-    def play(self, key, level=0):
+    def play(self, key, level=0, action='play', path=None):
         return {'ok': True} if key == '3:1' else {'ok': False, 'code': 'notPlayable'}
 
     def control(self, action, value=None):

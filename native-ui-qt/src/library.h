@@ -116,7 +116,7 @@ signals:
 private:
     void parse(int view, const QString &cmd, const QVariantMap &result);
     void requestRecommended(int seq);
-    void requestRoon(int seq, const QString &key, int level, int offset);
+    void requestRoon(int seq, const QString &key, int level, int offset, int listId);
     void applyOrderFilter();
     void bumpRev() { m_rev++; emit revChanged(); }
     static QString fold(const QString &s);
