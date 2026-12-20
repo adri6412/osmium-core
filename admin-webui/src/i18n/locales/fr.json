@@ -20,7 +20,11 @@
   "app": {
     "logout": "Se déconnecter",
     "library": "Bibliothèque",
-    "support": "Me soutenir"
+    "support": "Me soutenir",
+    "reboot": "Redémarrer",
+    "shutdown": "Éteindre",
+    "rebootConfirm": "Redémarrer Osmium maintenant ? La lecture s'arrête et l'appareil sera de nouveau disponible dans environ une minute.",
+    "shutdownConfirm": "Éteindre Osmium maintenant ? La lecture s'arrête et l'appareil reste éteint jusqu'à ce que vous le rallumiez."
   },
   "auth": {
     "loginTitle": "Connexion",

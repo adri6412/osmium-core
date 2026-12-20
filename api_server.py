@@ -2410,6 +2410,14 @@ def set_audio_device(device):
         sq.unmute_digital_output(device)
     except Exception:
         log.exception("set_audio_device: unmute digital output failed")
+    # A DAC that exposes a volume control makes `auto`/`hardware` drive it; bring
+    # that control to 0 dB / 100% as the newly chosen output is adopted, so it is
+    # not left at a quiet power-on level (a bit-perfect DDC with no control always
+    # plays full). squeezelite then follows the Lyrion volume from this baseline.
+    try:
+        sq.raise_hardware_volume(_sq_load(), device)
+    except Exception:
+        log.exception("set_audio_device: raise hardware volume failed")
     _convert_resync()
 
     try:
@@ -2855,14 +2863,23 @@ def set_squeezelite_conf(changes):
                 raise sq.InvalidField('squeezelite.noMixer', 'mixer')
             model['mixer'] = mixers[0]
         return model
-    return _apply_squeezelite_conf(change, 'squeezelite.saved')
+    # Turning the hardware-volume toggle on is an adoption, like choosing the
+    # output: bring the DAC control to 0 dB / 100% before squeezelite restarts.
+    adopt = None
+    if str(changes.get('volume') or '') == 'hardware':
+        def adopt():
+            m = _sq_load()
+            sq.raise_hardware_volume(m, m['output'])
+    return _apply_squeezelite_conf(change, 'squeezelite.saved', on_adopt=adopt)
 
 def reset_squeezelite_conf():
     return _apply_squeezelite_conf(sq.reset_tunables, 'squeezelite.reset')
 
-def _apply_squeezelite_conf(change, msg_key):
+def _apply_squeezelite_conf(change, msg_key, on_adopt=None):
     """`change(model)` returns the new model; it runs under the model's lock
-    (_sq_update), and an InvalidField from it saves nothing."""
+    (_sq_update), and an InvalidField from it saves nothing. `on_adopt`, when
+    given, runs after the write and before the restart (outside the lock), for
+    side effects that the restarted squeezelite should inherit."""
     try:
         changed = _sq_update(change)
     except sq.InvalidField as e:
@@ -2883,6 +2900,11 @@ def _apply_squeezelite_conf(change, msg_key):
         sq.sync_player(_sq_load())
     except Exception:
         log.exception("player-side convert: sync failed")
+    if on_adopt is not None:
+        try:
+            on_adopt()
+        except Exception:
+            log.exception("squeezelite conf: on_adopt failed")
     if changed:
         try:
             r = _restart_squeezelite_if_enabled()
@@ -3377,6 +3399,7 @@ def zone_update(zid, changes):
     except Exception:
         server = '127.0.0.1'
     argv = {}
+    adopt = {}
 
     def change(zones):
         z = sq.find_zone(zones, zid)
@@ -3398,6 +3421,10 @@ def zone_update(zid, changes):
         if 'enabled' in changes:
             z['enabled'] = bool(changes['enabled'])
         argv['after'] = sq.zone_argv(z, server, p2d_subdev=sub)
+        # Choosing the zone's output or turning its hardware-volume toggle on is
+        # an adoption: bring the DAC control to 0 dB / 100% (done after the lock).
+        if 'output' in tunables or str(tunables.get('volume') or '') == 'hardware':
+            adopt['model'], adopt['output'] = dict(z), z['output']
     try:
         sq.update_zones(change, ZONES_CONF)
     except KeyError:
@@ -3407,6 +3434,11 @@ def zone_update(zid, changes):
     except Exception:
         log.exception("zones: update failed")
         return _zones_fail('zones.saveFailed')
+    if adopt:
+        try:
+            sq.raise_hardware_volume(adopt['model'], adopt['output'])
+        except Exception:
+            log.exception("zones: raise hardware volume failed")
     # a new DSD rate or filter only changes what the plugin tells Lyrion to
     # send: the zone's own command line is the same, and the music it is
     # playing need not stop

@@ -20,7 +20,11 @@
   "app": {
     "logout": "Abmelden",
     "library": "Bibliothek",
-    "support": "Unterstütze mich"
+    "support": "Unterstütze mich",
+    "reboot": "Neu starten",
+    "shutdown": "Ausschalten",
+    "rebootConfirm": "Osmium jetzt neu starten? Die Wiedergabe stoppt und das Gerät ist in etwa einer Minute wieder erreichbar.",
+    "shutdownConfirm": "Osmium jetzt ausschalten? Die Wiedergabe stoppt und das Gerät bleibt aus, bis du es wieder einschaltest."
   },
   "auth": {
     "loginTitle": "Anmelden",

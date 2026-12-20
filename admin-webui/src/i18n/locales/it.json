@@ -20,7 +20,11 @@
   "app": {
     "logout": "Esci",
     "library": "Libreria",
-    "support": "Sostienimi"
+    "support": "Sostienimi",
+    "reboot": "Riavvia",
+    "shutdown": "Spegni",
+    "rebootConfirm": "Riavviare Osmium adesso? La riproduzione si interrompe e il dispositivo torna disponibile in circa un minuto.",
+    "shutdownConfirm": "Spegnere Osmium adesso? La riproduzione si interrompe e il dispositivo resta spento finché non lo riaccendi."
   },
   "auth": {
     "loginTitle": "Accedi",

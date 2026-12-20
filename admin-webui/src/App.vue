@@ -4,6 +4,7 @@ import { RouterView, useRoute } from 'vue-router';
 import { api } from './api.js';
 import { useI18n } from './i18n';
 import UpdateProgressOverlay from './components/UpdateProgressOverlay.vue';
+import Icon from './components/Icon.vue';
 import kofiLogo from './assets/kofi.png';
 
 const { t } = useI18n();
@@ -21,6 +22,19 @@ async function logout() {
   // state and re-asks the server who we are.
   window.location.hash = '#/login';
   window.location.reload();
+}
+
+// Reboot / shutdown from the top bar. The same session-gated routes the kiosk
+// power chooser posts to; each asks for a plain confirmation first, as the
+// rest of the admin UI does for destructive actions. Fire-and-forget: the box
+// goes away under us, so there is no meaningful reply to wait for.
+async function reboot() {
+  if (!confirm(t('app.rebootConfirm'))) return;
+  await api.sysPost('reboot', {}).catch(() => {});
+}
+async function shutdown() {
+  if (!confirm(t('app.shutdownConfirm'))) return;
+  await api.sysPost('shutdown', {}).catch(() => {});
 }
 </script>
 
@@ -40,6 +54,12 @@ async function logout() {
            /library on the same origin and session), so a plain link. -->
       <a v-if="showLibrary" class="topbar-link" href="library">{{ t('app.library') }}</a>
       <button class="ghost" @click="logout">{{ t('app.logout') }}</button>
+      <button v-if="showLibrary" class="ghost topbar-power" :title="t('app.reboot')" @click="reboot">
+        <Icon name="refresh-cw" :size="16" /><span>{{ t('app.reboot') }}</span>
+      </button>
+      <button v-if="showLibrary" class="danger topbar-power" :title="t('app.shutdown')" @click="shutdown">
+        <Icon name="power" :size="16" /><span>{{ t('app.shutdown') }}</span>
+      </button>
     </div>
   </div>
   <div class="wrap">
@@ -55,8 +75,11 @@ async function logout() {
   background: rgba(255, 255, 255, 0.04);
 }
 .topbar-kofi img { width: 24px; height: auto; display: block; }
+.topbar-power { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 420px) {
   .topbar-kofi { padding: 8px; }
   .topbar-kofi span { display: none; }
+  /* On a phone the labels go, the icons carry the meaning (title still shows). */
+  .topbar-power span { display: none; }
 }
 </style>

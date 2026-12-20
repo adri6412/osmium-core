@@ -20,7 +20,11 @@
   "app": {
     "logout": "Log out",
     "library": "Library",
-    "support": "Support me"
+    "support": "Support me",
+    "reboot": "Restart",
+    "shutdown": "Shut down",
+    "rebootConfirm": "Restart Osmium now? Playback stops and the device will be back in about a minute.",
+    "shutdownConfirm": "Shut down Osmium now? Playback stops and the device turns off until you power it on again."
   },
   "auth": {
     "loginTitle": "Sign in",

@@ -189,6 +189,43 @@ class MixerSwitchTests(unittest.TestCase):
         sq.set_mixer_switch('hw:CARD=PCH,DEV=0', 'IEC958', True, run=run)
         self.assertIn(['amixer', '-q', '-c', 'PCH', 'sset', 'IEC958', 'unmute'], calls)
 
+    def test_set_mixer_volume_max_sets_control_to_full(self):
+        run, calls = self._run()
+        self.assertTrue(sq.set_mixer_volume_max('hw:CARD=PCH,DEV=0', 'Master', run=run))
+        self.assertEqual(calls, [['amixer', '-q', '-c', 'PCH', 'sset', 'Master', '100%', 'unmute']])
+
+    def test_set_mixer_volume_max_refuses_junk_and_non_cards(self):
+        run, calls = self._run()
+        # No card behind the device, and the Loopback, never touch amixer.
+        self.assertFalse(sq.set_mixer_volume_max('default', 'Master', run=run))
+        self.assertFalse(sq.set_mixer_volume_max('hw:CARD=Loopback,DEV=0', 'Master', run=run))
+        # A name that is not _MIXER_RE-shaped is rejected before it reaches amixer.
+        self.assertFalse(sq.set_mixer_volume_max('hw:CARD=PCH,DEV=0', 'Bad Name', run=run))
+        self.assertFalse(sq.set_mixer_volume_max('hw:CARD=PCH,DEV=0', '', run=run))
+        self.assertEqual(calls, [])
+
+    def test_raise_hardware_volume_only_when_resolved_hardware(self):
+        # auto on a card with a volume control (Master) resolves to hardware ->
+        # the control is driven to 100%.
+        run, calls = self._run()
+        got = sq.raise_hardware_volume({'volume': 'auto', 'mixer': ''},
+                                       'hw:CARD=PCH,DEV=0', run=run,
+                                       mixer_fn=lambda _out: ['Master'])
+        self.assertEqual(got, 'Master')
+        self.assertIn(['amixer', '-q', '-c', 'PCH', 'sset', 'Master', '100%', 'unmute'], calls)
+        # No usable control -> software volume -> nothing raised.
+        run, calls = self._run()
+        self.assertEqual(sq.raise_hardware_volume({'volume': 'auto', 'mixer': ''},
+                                                  'hw:CARD=PCH,DEV=0', run=run,
+                                                  mixer_fn=lambda _out: []), '')
+        self.assertEqual(calls, [])
+        # Explicit software stays software even when a control exists.
+        run, calls = self._run()
+        self.assertEqual(sq.raise_hardware_volume({'volume': 'software', 'mixer': ''},
+                                                  'hw:CARD=PCH,DEV=0', run=run,
+                                                  mixer_fn=lambda _out: ['Master']), '')
+        self.assertEqual(calls, [])
+
 
 class CurrentOutputRateTests(unittest.TestCase):
     """The rate the DAC is getting now, read from the open PCM's hw_params."""

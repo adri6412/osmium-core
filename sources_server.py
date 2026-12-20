@@ -2735,6 +2735,7 @@ LMS_SETUP_PLUGINS = [           # (id, ticked by default)
     ("Deezer", False),
     ("RadioNowPlaying", False),
     ("RadioNet", False),
+    ("RadioParadise", False),    # lossless FLAC channels + now-playing cover art
 ]
 # Bundled inside Lyrion itself (Slim/Plugin/<name>/), so there is nothing to
 # download: these are switched on by writing 'needs-enable' into their plugin
