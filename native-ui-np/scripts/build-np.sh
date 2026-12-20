@@ -38,27 +38,17 @@ mkdir -p "$OUT/client"
 # li interpreta a runtime nel browser, quindi un errore fatale (es. una proprietà
 # assegnata due volte -> "Property value set multiple times") non fa fallire la
 # build ma a runtime rende il tipo "unavailable" e annerisce /np. qmllint non lo
-# vede; qmlcachegen (il compilatore QML) sì, perché è un errore di parsing. Qui
-# proviamo a compilare ogni sorgente e falliamo se ne emerge un "error:". Gli
-# import dei tipi custom (Hifi.Ui: Theme/Player/Vu/Tr, iniettati dall'host) non
-# si risolvono qui, ma sono solo warning: gli errori di struttura escono lo stesso.
-echo "== guardia QML (qmlcachegen: becca errori di parsing fatali)"
+# vede; qmlcachegen (il compilatore QML) sì, perché è un errore di parsing. La
+# guardia NON va fatta sui sorgenti su disco (sono puliti): build-payload.py
+# RISCRIVE i qml (np_qml) e sono quei qml PATCHATI a finire nel pack. Perciò
+# passiamo qmlcachegen a build-payload.py, che compila ogni file DOPO la patch e
+# annulla la build se non parsa. (Era la trappola del /np nero: una patch che
+# aggiungeva un secondo `visible:` passava ogni controllo e rompeva solo a
+# runtime.) Senza toolchain la guardia si salta da sola.
 _cachegen="$QT/gcc_64/libexec/qmlcachegen"
-if [ -x "$_cachegen" ]; then
-    _qml_bad=0
-    for _f in "$OSMIUM"/native-ui-qt/qml/*.qml; do
-        _o=$("$_cachegen" -I "$QT/gcc_64/qml" -I "$OSMIUM/native-ui-qt/qml" \
-             --resource-path "/$(basename "$_f")" -o /dev/null "$_f" 2>&1) || true
-        if printf '%s' "$_o" | grep -q 'error:'; then
-            echo "::error::QML fatale in $(basename "$_f"): $(printf '%s' "$_o" | grep 'error:' | head -1)" >&2
-            _qml_bad=1
-        fi
-    done
-    [ "$_qml_bad" = 0 ] || { echo "guardia QML: build annullata"; exit 1; }
-    echo "guardia QML: nessun errore fatale"
-else
-    echo "qmlcachegen non trovato in $_cachegen — guardia saltata"
-fi
+[ -x "$_cachegen" ] && export OSMIUM_QMLCACHEGEN="$_cachegen" \
+    OSMIUM_QML_IMPORT="$QT/gcc_64/qml:$OSMIUM/native-ui-qt/qml" \
+    || echo "qmlcachegen non trovato in $_cachegen — guardia QML saltata"
 
 echo "== interface (Qt for WebAssembly)"
 # `bash …` not `./…`: git may store these vendored scripts without the
