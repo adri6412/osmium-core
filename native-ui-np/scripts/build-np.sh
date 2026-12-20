@@ -26,10 +26,39 @@ ROOT=$PWD
 OUT=build/np
 export HIFI_NP_BUILD=1
 export OSMIUM=${OSMIUM:-$(cd "$ROOT/.." && pwd)}
+# Come in scripts/build-qt.sh: la toolchain (emsdk + host Qt gcc_64 + wasm).
+TOOLCHAIN=${TOOLCHAIN:-$HOME/osmium/toolchain}
+QT=$TOOLCHAIN/qt/6.8.2
 echo "== Osmium (Now Playing build): $OSMIUM"
 
 rm -rf "$OUT"
 mkdir -p "$OUT/client"
+
+# Guardia QML: i qml di /np viaggiano NON compilati dentro app.pack e il motore
+# li interpreta a runtime nel browser, quindi un errore fatale (es. una proprietà
+# assegnata due volte -> "Property value set multiple times") non fa fallire la
+# build ma a runtime rende il tipo "unavailable" e annerisce /np. qmllint non lo
+# vede; qmlcachegen (il compilatore QML) sì, perché è un errore di parsing. Qui
+# proviamo a compilare ogni sorgente e falliamo se ne emerge un "error:". Gli
+# import dei tipi custom (Hifi.Ui: Theme/Player/Vu/Tr, iniettati dall'host) non
+# si risolvono qui, ma sono solo warning: gli errori di struttura escono lo stesso.
+echo "== guardia QML (qmlcachegen: becca errori di parsing fatali)"
+_cachegen="$QT/gcc_64/libexec/qmlcachegen"
+if [ -x "$_cachegen" ]; then
+    _qml_bad=0
+    for _f in "$OSMIUM"/native-ui-qt/qml/*.qml; do
+        _o=$("$_cachegen" -I "$QT/gcc_64/qml" -I "$OSMIUM/native-ui-qt/qml" \
+             --resource-path "/$(basename "$_f")" -o /dev/null "$_f" 2>&1) || true
+        if printf '%s' "$_o" | grep -q 'error:'; then
+            echo "::error::QML fatale in $(basename "$_f"): $(printf '%s' "$_o" | grep 'error:' | head -1)" >&2
+            _qml_bad=1
+        fi
+    done
+    [ "$_qml_bad" = 0 ] || { echo "guardia QML: build annullata"; exit 1; }
+    echo "guardia QML: nessun errore fatale"
+else
+    echo "qmlcachegen non trovato in $_cachegen — guardia saltata"
+fi
 
 echo "== interface (Qt for WebAssembly)"
 # `bash …` not `./…`: git may store these vendored scripts without the
