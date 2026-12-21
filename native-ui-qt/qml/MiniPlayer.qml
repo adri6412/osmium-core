@@ -25,7 +25,7 @@ Item {
         Rectangle {
             id: pickerPill
             readonly property color fg: Player.isOwn ? Theme.silver : Theme.gold
-            x: 10; y: 4; height: 32; radius: 16
+            x: 340 - 10 - width; y: 4; height: 32; radius: 16
             width: Math.min(10 + 16 + 8 + nameText.implicitWidth + 8 + 6 + 8 + 14 + 12, 266)
             visible: Player.connected
             color: nameTap.mix(Theme.wa(0.05), Theme.wa(0.12))
@@ -45,7 +45,7 @@ Item {
         }
         // without a player the pill is hidden: the red light stays on its own
         Rectangle { x: 16; y: 17; width: 6; height: 6; radius: 3; visible: !Player.connected; color: Theme.redA(0.7) }
-        RoundButton { x: 284; y: 3; width: 48; height: 34; icon: "chevron-up"; iconSize: 28; grow: 3; visible: Player.connected; onClicked: root.expand() }
+        RoundButton { x: 8; y: 3; width: 48; height: 34; icon: "chevron-up"; iconSize: 28; grow: 3; visible: Player.connected; onClicked: root.expand() }
     }
 
     // ─── il blocco centrale, centrato in verticale come nel JSX ────────────

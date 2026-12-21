@@ -563,7 +563,7 @@ Item {
     function openRecAlbum(it) {
         if (!it || !it.url) return
         showMusicTab()
-        recPage = { url: String(it.url), tracks: it.tracks || [] }
+        recPage = { url: String(it.url), tracks: it.tracks || [], artist: String(it.sub || "") }
         goView(LibraryModel.AlbumPage, it.text, "", "__rec__", String(it.favUrl || it.url), false, list.iconUrl(it.icon))
     }
     // a plugin album opens the same AlbumPage as a local one, but in plugin mode:
@@ -1569,6 +1569,7 @@ Item {
                             pluginItemId: storedRec ? "" : String(root.cur.p2 || "")
                             storedUrl: storedRec && root.recPage ? String(root.recPage.url) : ""
                             storedTracks: storedRec && root.recPage ? root.recPage.tracks : null
+                            storedArtist: storedRec && root.recPage ? String(root.recPage.artist || "") : ""
                             pluginCover: String(root.cur.cover || "")
                             pluginFavUrl: String(root.cur.input || "")
                             pluginTitle: root.cur.title === "…" ? "" : String(root.cur.title || "")

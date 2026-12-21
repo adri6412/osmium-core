@@ -40,6 +40,9 @@ Item {
     // (pluginFavUrl). storedTracks is [{title, sub, dur, url}].
     property string storedUrl: ""
     property var storedTracks: null
+    // the recommendation's artist (grid it.sub), carried in so the page can seed
+    // a radio even though a stored/streaming album header has no artist field
+    property string storedArtist: ""
     readonly property bool storedMode: storedUrl !== "" && storedTracks !== null
     // the inserted audio CD opens this same page through the CDplayer plugin.
     // For it the queue/favourite buttons make no sense (there is one disc, it is
@@ -72,6 +75,14 @@ Item {
     // then imports into the library) instead of a generic Lyrion folder.
     property var pluginFavAction: null
     readonly property int discs: Math.max(1, Number(album.disccount || 1))
+    // artist to seed "Start a radio from here": the album's own artist, or, for a
+    // stored/streaming/plugin album that has none, the first track's artist
+    readonly property string radioArtist: {
+        var a = String(album.artist || "")
+        if (a) return a
+        for (var i = 0; i < tracks.length; i++) { var s = String(tracks[i].sub || ""); if (s) return s }
+        return ""
+    }
     // the cover is on screen: the Cover Flow's flying copy can go (Browser)
     readonly property bool coverReady: state_ === 2 && cover.ready
     readonly property bool metaOk: meta !== null && !!meta.release
@@ -140,7 +151,7 @@ Item {
     // (title + cover + album url) and the tracks were captured at compute time.
     // Nothing is drilled; each stored track already carries a playable url.
     function loadStored() {
-        album = { album: pluginTitle, favorites_url: pluginFavUrl }
+        album = { album: pluginTitle, favorites_url: pluginFavUrl, artist: storedArtist }
         var out = [], total = 0, src = storedTracks || []
         for (var i = 0; i < src.length; i++) {
             var t = src[i] || {}
@@ -631,8 +642,8 @@ Item {
                 PageButton { icon: "list-start"; visible: !root.isCd; onClicked: root.play("insert") }
                 PageButton { id: favBtn; icon: "heart"; filled: root.isFav
                     visible: !root.isCd && (!!root.album.favorites_url || (root.pluginMode && root.tracks.length > 0)); onClicked: root.toggleFav() }
-                PageButton { icon: "radio"; visible: !root.isCd && !!String(root.album.artist || "")
-                    onClicked: Ui.startRadio({ seed_type: "album", artist: String(root.album.artist || ""), album: String(root.album.album || "") }) }
+                PageButton { icon: "radio"; visible: !root.isCd && root.radioArtist !== ""
+                    onClicked: Ui.startRadio({ seed_type: "album", artist: root.radioArtist, album: String(root.album.album || "") }) }
                 PageButton { icon: "eject"; visible: root.isCd; label: Tr.t("player.page.eject"); onClicked: root.eject() }
             }
 
