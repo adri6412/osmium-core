@@ -42,6 +42,8 @@ QtObject {
     function startRadio(seed) {
         if (!seed || !seed.artist) { if (toast) toast.show(Tr.t("player.radioFailed")); return }
         if (toast) toast.say("radio", Tr.t("player.radioStarting"))
+        // Client preference set in the Discover tab: keep the queue endless.
+        seed.continuous = (Sys.conf("radio-continuous", "0") === "1")
         Api.post(Api.apiBase + "/radio", seed, function(ok, d) {
             if (!ok || !d || d.success === false) {
                 if (toast) toast.say("alert-circle", Tr.t("player.radioFailed"))

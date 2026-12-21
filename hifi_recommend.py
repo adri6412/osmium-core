@@ -1842,20 +1842,29 @@ def _library_station_items(rpc, names, exclude_keys, blocked, want):
 
 
 def build_station(db, rpc, http=None, settings=None, seed=None,
-                  limit=STATION_LIMIT, model_dir=None, log=None):
+                  limit=STATION_LIMIT, model_dir=None, log=None,
+                  exclude_tracks=None, exclude_ids=None):
     """Build a station of up to `limit` playable items seeded by `seed`
     ({type, artist, album?, title?}). Returns a list of enqueue items, each
     one of:
         {'kind': 'url',      'url', 'title', 'artist'}       # a streaming track
         {'kind': 'track_id', 'track_id', 'title', 'artist'}  # a local track
     Streaming comes first and fills the list; the library only covers the
-    shortfall. Requires at least `seed['artist']`."""
+    shortfall. Requires at least `seed['artist']`.
+
+    For an endless ("continuous") radio the caller passes the tracks already
+    enqueued so a refill produces fresh material: `exclude_tracks` is a set of
+    `norm_text(title)+"|"+norm_text(artist)` keys, `exclude_ids` a set of
+    stream urls and `track_id:<id>` strings. When the pool runs dry the
+    returned list is short/empty, which the worker reads as a stop signal."""
     import random
     settings = clean_settings(settings)
     seed = seed or {}
     seed_artist = str(seed.get('artist') or '').strip()
     if not seed_artist:
         return []
+    ex_tracks = set(exclude_tracks or ())
+    ex_ids = set(exclude_ids or ())
     blocked = blocked_artist_keys(db)
     exclude_keys = set()                         # albums not to (re)offer
     seed_album = str(seed.get('album') or '').strip()
@@ -1882,7 +1891,7 @@ def build_station(db, rpc, http=None, settings=None, seed=None,
     #    services the owner enabled, drilled into playable tracks.
     services = [s for s in settings['sources'] if s != 'library']
     player = pick_player(rpc)
-    stream_items, heard, budget = [], set(), STATION_SEARCH_BUDGET
+    stream_items, heard, budget = [], set(ex_tracks), STATION_SEARCH_BUDGET
     searches = [ServiceSearch(rpc, player, s) for s in services] if (services and player) else []
     try:
         for name in seeds:
@@ -1915,7 +1924,7 @@ def build_station(db, rpc, http=None, settings=None, seed=None,
                         tracks = []
                     for t in tracks[:STATION_TRACKS_PER_ALBUM]:
                         url = t.get('url')
-                        if not url:
+                        if not url or url in ex_ids:
                             continue
                         hk = norm_text(t.get('title')) + '|' + norm_text(a['artist'])
                         if hk in heard:
@@ -1942,6 +1951,18 @@ def build_station(db, rpc, http=None, settings=None, seed=None,
     if len(items) < limit:
         items += _library_station_items(rpc, seeds, exclude_keys, blocked,
                                          limit - len(items))
+
+    # 4. Drop anything already enqueued (library fallback does not see ex_ids/
+    #    ex_tracks on its own); stream items were filtered above already.
+    if ex_ids or ex_tracks:
+        fresh = []
+        for it in items:
+            iid = it['url'] if it.get('kind') == 'url' else 'track_id:' + str(it.get('track_id'))
+            tk = norm_text(it.get('title')) + '|' + norm_text(it.get('artist'))
+            if iid in ex_ids or tk in ex_tracks:
+                continue
+            fresh.append(it)
+        items = fresh
     return items[:limit]
 
 

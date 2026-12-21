@@ -5900,6 +5900,7 @@ _RECOMMEND_PROXY_ROUTES = [
     # background thread on api_server), GET reports progress — both short.
     ("/radio", "POST", "/radio"),
     ("/radio/status", "GET", "/radio/status"),
+    ("/radio/stop", "POST", "/radio/stop"),
 ]
 
 for _local_path, _method, _remote_path in _RECOMMEND_PROXY_ROUTES:

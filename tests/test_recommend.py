@@ -1189,6 +1189,40 @@ class StationTestCase(unittest.TestCase):
                                   seed={'type': 'artist', 'artist': 'Test Artist'}, limit=40)
         self.assertEqual(items, [])                        # the only seed is blocked
 
+    def _station(self, ly, **kw):
+        db = rec.open_db(':memory:')
+        return rec.build_station(db, ly, http=None, settings=self.SETTINGS,
+                                 seed={'type': 'artist', 'artist': 'Test Artist'},
+                                 limit=40, **kw)
+
+    def test_exclude_ids_are_not_reoffered(self):
+        # Endless-radio refill: urls already enqueued must not come back.
+        ly = StationFake(signed_in=True)
+        first = self._station(ly)
+        urls = [it['url'] for it in first]
+        self.assertGreaterEqual(len(urls), 4)
+        drop = set(urls[:3])
+        again = self._station(ly, exclude_ids=drop)
+        self.assertFalse(any(it['url'] in drop for it in again))
+        self.assertEqual(len(again), len(urls) - 3)
+
+    def test_exclude_tracks_by_title_artist_key(self):
+        ly = StationFake(signed_in=True)
+        first = self._station(ly)
+        it0 = first[0]
+        key = rec.norm_text(it0['title']) + '|' + rec.norm_text(it0['artist'])
+        again = self._station(ly, exclude_tracks={key})
+        self.assertFalse(any(rec.norm_text(x['title']) + '|' + rec.norm_text(x['artist']) == key
+                             for x in again))
+
+    def test_exhausted_pool_returns_empty(self):
+        # When everything on offer is already queued the refill is empty: the
+        # worker reads that as the stop signal for the endless loop.
+        ly = StationFake(signed_in=True)
+        first = self._station(ly)
+        drop = set(it['url'] for it in first)
+        self.assertEqual(self._station(ly, exclude_ids=drop), [])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -13047,7 +13047,15 @@ def api_recommendations_run():
 # queue. Built in a background thread (it browses the services over Lyrion,
 # which can take a few seconds); GET /radio/status feeds the kiosk's toast.
 _RADIO_LOCK = threading.Lock()
-_RADIO_STATE = {'building': False, 'added': 0, 'total': 0, 'error': '', 'seed': ''}
+_RADIO_STATE = {'building': False, 'added': 0, 'total': 0, 'error': '', 'seed': '',
+                'continuous': False, 'playing': False}
+# Signalled to end the current endless ("continuous") radio loop. Each worker
+# captures its own Event; starting a new radio, or POST /radio/stop, sets it.
+_RADIO_CUR_STOP = threading.Event()
+
+_RADIO_REFILL_AT = 5      # top up when this few tracks remain after the current
+_RADIO_POLL_SECS = 6      # pause between queue polls in the endless loop
+_RADIO_DROP_SLACK = 2     # a playlist this much shorter than expected = replaced
 
 
 def _radio_online_allowed():
@@ -13060,18 +13068,113 @@ def _radio_online_allowed():
         return True
 
 
-def _radio_worker(seed):
+def _radio_rpc(player, command):
+    """Lyrion CLI call used across the radio code (longer timeout: it browses
+    streaming services)."""
+    return _lms_request(player or '', command, timeout=30)
+
+
+def _radio_track_key(it):
+    """(enqueue-id, 'artist|title') for one station item, for cross-round
+    de-duplication of an endless radio."""
+    iid = it['url'] if it.get('kind') == 'url' else 'track_id:' + str(it.get('track_id') or '')
+    tk = rec.norm_text(it.get('title')) + '|' + rec.norm_text(it.get('artist'))
+    return iid, tk
+
+
+def _radio_enqueue(player, it):
+    """Append one station item to the END of `player`'s queue. True on success."""
+    if it.get('kind') == 'url' and it.get('url'):
+        _lms_request(player, ['playlist', 'add', it['url'], it.get('title') or ''])
+        return True
+    if it.get('kind') == 'track_id' and it.get('track_id'):
+        _lms_request(player, ['playlistcontrol', 'cmd:add', 'track_id:' + str(it['track_id'])])
+        return True
+    return False
+
+
+def _radio_status_counts(player):
+    """(playlist_tracks, playlist_cur_index, mode) from the player's status."""
+    st = _lms_request(player, ['status', '-', 1, 'tags:']) or {}
+    def _int(v):
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return 0
+    return _int(st.get('playlist_tracks')), _int(st.get('playlist_cur_index')), str(st.get('mode') or '')
+
+
+def _radio_keep_going(seed, player, stop_evt, ex_ids, ex_tracks, http, settings):
+    """Endless radio: watch the queue and, as it nears the end, append another
+    seed-anchored batch of fresh tracks. Stops when the user plays something
+    else / clears the queue, when playback ends, when the pool is exhausted, or
+    when `stop_evt` is set. Tracks already queued are never touched."""
+    expected_total, empties = None, 0
+    try:
+        while not stop_evt.is_set():
+            total, idx, mode = _radio_status_counts(player)
+            if total <= 0:
+                break                                   # queue cleared
+            if expected_total is None:
+                expected_total = total
+            if total < expected_total - _RADIO_DROP_SLACK:
+                break                                   # queue replaced by the user
+            remaining = total - 1 - idx
+            if mode == 'stop' and remaining <= 0:
+                break                                   # playback ended
+            if remaining <= _RADIO_REFILL_AT:
+                db = rec.open_db()
+                try:
+                    more = rec.build_station(db, _radio_rpc, http=http, settings=settings,
+                                             seed=seed, exclude_ids=ex_ids,
+                                             exclude_tracks=ex_tracks, log=log)
+                finally:
+                    db.close()
+                added_now = 0
+                for it in more:
+                    if stop_evt.is_set():
+                        break
+                    try:
+                        if _radio_enqueue(player, it):
+                            iid, tk = _radio_track_key(it)
+                            ex_ids.add(iid)
+                            ex_tracks.add(tk)
+                            added_now += 1
+                    except Exception:
+                        pass
+                if added_now == 0:
+                    empties += 1
+                    if empties >= 2:
+                        break                           # pool exhausted
+                else:
+                    empties = 0
+                    total, _, _ = _radio_status_counts(player)
+                    expected_total = total or expected_total
+                    with _RADIO_LOCK:
+                        _RADIO_STATE['added'] += added_now
+            stop_evt.wait(_RADIO_POLL_SECS)
+    except Exception:
+        log.exception('radio: keep-going loop failed')
+    finally:
+        with _RADIO_LOCK:
+            _RADIO_STATE.update(continuous=False, playing=False)
+    log.info('radio: endless loop ended')
+
+
+def _radio_worker(seed, continuous, stop_evt):
     """Build the station and append it to the queue, one track at a time so the
-    kiosk sees it grow. Runs off the request thread."""
+    kiosk sees it grow. When `continuous`, keep the queue topped up with fresh
+    seed-anchored tracks afterwards, until stopped. Runs off the request thread."""
     import hifi_metadata
     added, error = 0, ''
+    ex_ids, ex_tracks = set(), set()
+    http = hifi_metadata.CLIENT if _radio_online_allowed() else None
+    settings = rec.load_settings()
+    player = rec.pick_player(_radio_rpc) or ''
     try:
-        settings = rec.load_settings()
-        http = hifi_metadata.CLIENT if _radio_online_allowed() else None
-        rpc = lambda player, command: _lms_request(player or '', command, timeout=30)
         db = rec.open_db()
         try:
-            items = rec.build_station(db, rpc, http=http, settings=settings,
+            items = rec.build_station(db, _radio_rpc, http=http, settings=settings,
                                       seed=seed, log=log)
         finally:
             db.close()
@@ -13079,16 +13182,13 @@ def _radio_worker(seed):
             _RADIO_STATE['total'] = len(items)
         for it in items:
             try:
-                if it.get('kind') == 'url' and it.get('url'):
-                    _lms_request('', ['playlist', 'add', it['url'], it.get('title') or ''])
-                elif it.get('kind') == 'track_id' and it.get('track_id'):
-                    _lms_request('', ['playlistcontrol', 'cmd:add',
-                                      'track_id:' + str(it['track_id'])])
-                else:
-                    continue
-                added += 1
-                with _RADIO_LOCK:
-                    _RADIO_STATE['added'] = added
+                if _radio_enqueue(player, it):
+                    iid, tk = _radio_track_key(it)
+                    ex_ids.add(iid)
+                    ex_tracks.add(tk)
+                    added += 1
+                    with _RADIO_LOCK:
+                        _RADIO_STATE['added'] = added
             except Exception:
                 pass   # a single track failing to enqueue must not stop the rest
     except Exception as e:
@@ -13096,18 +13196,24 @@ def _radio_worker(seed):
         log.exception('radio: station build failed')
     finally:
         with _RADIO_LOCK:
+            # the first batch is done: the kiosk's "ready: N tracks" toast fires
+            # now even if an endless loop then keeps running in the background.
             _RADIO_STATE.update(building=False, added=added, error=error)
     log.info('radio: station done, %d track(s) appended%s', added,
              ' (error: %s)' % error if error else '')
+    if continuous and not error and not stop_evt.is_set():
+        _radio_keep_going(seed, player, stop_evt, ex_ids, ex_tracks, http, settings)
 
 
 @app.route('/radio', methods=['POST'])
 def api_radio():
     """Start a station seeded by a track / artist / album and append ~40
     similar tracks (streaming-weighted) to the END of the current queue.
-    Body: {seed_type: 'track'|'album'|'artist', artist, album?, title?}.
+    Body: {seed_type: 'track'|'album'|'artist', artist, album?, title?,
+    continuous?}. With `continuous` the queue is then kept topped up endlessly.
     Requires at least `artist`. Returns at once; GET /radio/status reports
     progress."""
+    global _RADIO_CUR_STOP
     if rec is None:
         return jsonify({'success': False, 'error': 'unavailable'}), 400
     body = request.get_json(silent=True) or {}
@@ -13117,18 +13223,35 @@ def api_radio():
             'title': str(body.get('title') or '')[:300]}
     if not seed['artist']:
         return jsonify({'success': False, 'error': 'no_artist'}), 400
+    continuous = bool(body.get('continuous'))
     with _RADIO_LOCK:
         if _RADIO_STATE['building']:
             return jsonify({'success': True, 'building': True, 'busy': True})
-        _RADIO_STATE.update(building=True, added=0, total=0, error='', seed=seed['artist'])
-    threading.Thread(target=_radio_worker, args=(seed,), daemon=True).start()
-    return jsonify({'success': True, 'building': True})
+        _RADIO_CUR_STOP.set()               # end any endless loop from a prior seed
+        stop_evt = threading.Event()
+        _RADIO_CUR_STOP = stop_evt
+        _RADIO_STATE.update(building=True, added=0, total=0, error='',
+                            seed=seed['artist'], continuous=continuous,
+                            playing=continuous)
+    threading.Thread(target=_radio_worker, args=(seed, continuous, stop_evt),
+                     daemon=True).start()
+    return jsonify({'success': True, 'building': True, 'continuous': continuous})
+
+
+@app.route('/radio/stop', methods=['POST'])
+def api_radio_stop():
+    """Stop an endless radio's refills. Tracks already in the queue keep
+    playing; this only ends the top-up loop. Idempotent."""
+    _RADIO_CUR_STOP.set()
+    with _RADIO_LOCK:
+        _RADIO_STATE.update(continuous=False, playing=False)
+    return jsonify({'success': True})
 
 
 @app.route('/radio/status', methods=['GET'])
 def api_radio_status():
-    """{building, added, total, error, seed} — for the kiosk's 'radio ready: N
-    tracks' toast."""
+    """{building, added, total, error, seed, continuous, playing} — for the
+    kiosk's 'radio ready: N tracks' toast and the continuous state."""
     with _RADIO_LOCK:
         return jsonify(dict(_RADIO_STATE))
 
