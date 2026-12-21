@@ -1085,5 +1085,110 @@ def time_now():
     return time.time()
 
 
+class StationFake:
+    """rpc(player, command) for build_station: one streaming service that can
+    be drilled album -> tracks, plus a tiny local library. `signed_in` off
+    makes the service show no search entry (not logged in)."""
+
+    def __init__(self, signed_in=True, catalog=None, library=None):
+        self.signed_in = signed_in
+        # artist -> [album titles] the service offers
+        self.catalog = catalog or {'Test Artist': ['Alpha', 'Beta', 'Gamma']}
+        # artist -> [album titles] the local library holds
+        self.library = library or {}
+
+    def __call__(self, player, cmd):
+        cmd = list(cmd)
+        if cmd[0] == 'players':
+            return {'players_loop': [{'playerid': 'p1', 'ip': '127.0.0.1:9000'}]}
+        if cmd[0] == 'artists':
+            name = _arg(cmd, 'search')
+            return {'artists_loop': ([{'id': 'ar1', 'artist': name}]
+                                     if name in self.library else [])}
+        if cmd[0] == 'albums':
+            aid = _arg(cmd, 'artist_id')
+            if aid == 'ar1':
+                name = next(iter(self.library), '')
+                return {'albums_loop': [{'id': 'la%d' % i, 'artist': name, 'album': al}
+                                        for i, al in enumerate(self.library.get(name, []))]}
+            return {'albums_loop': []}
+        if cmd[0] == 'titles':
+            alid = _arg(cmd, 'album_id')
+            return {'titles_loop': [{'id': '%s_t%d' % (alid, j), 'title': 'Lib %s %d' % (alid, j)}
+                                    for j in range(2)]}
+        if cmd[0] == 'tidal' and cmd[1] == 'items':
+            return self._tidal({str(c).split(':', 1)[0]: str(c).split(':', 1)[1]
+                                for c in cmd[4:] if ':' in str(c)},
+                               'menu:1' in [str(c) for c in cmd])
+        raise AssertionError(cmd)
+
+    def _tidal(self, a, menu):
+        item, term = a.get('item_id'), a.get('search')
+        if item is None and term is None:                       # service root
+            root = [{'id': '7', 'name': 'Search', 'type': 'search'}] if self.signed_in else []
+            return {'loop_loop': root}
+        if item == '7':                                         # a search ran
+            self.term = term
+            return {'loop_loop': [{'id': 'cat.al', 'name': 'Albums'}]}
+        if item == 'cat.al':                                    # album list for the term
+            return {'item_loop': [
+                {'text': '%s\n%s' % (al, self.term),
+                 'presetParams': {'favorites_url': 'tidal://album:%s' % al},
+                 'params': {'item_id': 'alb.%s' % al}}
+                for al in self.catalog.get(self.term, [])]}
+        if str(item).startswith('alb.'):                        # drill album -> tracks
+            al = str(item)[4:]
+            return {'item_loop': [
+                {'text': '%s %d\n%s' % (al, k, self.term),
+                 'presetParams': {'favorites_url': 'tidal://track:%s.%d' % (al, k)}}
+                for k in range(3)]}
+        return {'item_loop': []}
+
+
+def _arg(cmd, name):
+    for c in cmd:
+        if str(c).startswith(name + ':'):
+            return str(c).split(':', 1)[1]
+    return None
+
+
+class StationTestCase(unittest.TestCase):
+    SETTINGS = {'sources': ['library', 'tidal']}
+
+    def test_streaming_fills_and_is_weighted_over_library(self):
+        db = rec.open_db(':memory:')
+        ly = StationFake(signed_in=True, library={'Test Artist': ['Owned']})
+        items = rec.build_station(db, ly, http=None, settings=self.SETTINGS,
+                                  seed={'type': 'artist', 'artist': 'Test Artist'}, limit=4)
+        # Three albums * two tracks each = six streaming tracks available; the
+        # list is capped at four and the library is never touched.
+        self.assertEqual(len(items), 4)
+        self.assertTrue(all(it['kind'] == 'url' for it in items))
+        self.assertTrue(all(it['url'].startswith('tidal://track:') for it in items))
+
+    def test_library_fills_only_the_shortfall(self):
+        db = rec.open_db(':memory:')
+        # Not signed in: no streaming track at all -> the library stands in.
+        ly = StationFake(signed_in=False, library={'Test Artist': ['Owned A', 'Owned B']})
+        items = rec.build_station(db, ly, http=None, settings=self.SETTINGS,
+                                  seed={'type': 'artist', 'artist': 'Test Artist'}, limit=40)
+        self.assertTrue(items)
+        self.assertTrue(all(it['kind'] == 'track_id' for it in items))
+        self.assertEqual(len(items), 4)                    # 2 albums * 2 tracks
+
+    def test_no_artist_is_empty(self):
+        db = rec.open_db(':memory:')
+        self.assertEqual(rec.build_station(db, StationFake(), http=None,
+                                           settings=self.SETTINGS, seed={'type': 'track'}), [])
+
+    def test_blocked_seed_artist_yields_no_streaming(self):
+        db = rec.open_db(':memory:')
+        rec.block_artist(db, 'Test Artist')
+        ly = StationFake(signed_in=True)
+        items = rec.build_station(db, ly, http=None, settings=self.SETTINGS,
+                                  seed={'type': 'artist', 'artist': 'Test Artist'}, limit=40)
+        self.assertEqual(items, [])                        # the only seed is blocked
+
+
 if __name__ == '__main__':
     unittest.main()

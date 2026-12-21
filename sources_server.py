@@ -5896,6 +5896,10 @@ _RECOMMEND_PROXY_ROUTES = [
     ("/recommendations/block_artist", "POST", "/recommendations/block_artist"),
     ("/recommendations/blocked", "GET", "/recommendations/blocked"),
     ("/recommendations/unblock", "POST", "/recommendations/unblock"),
+    # "Avvia una radio da qui": POST returns at once (the station is built in a
+    # background thread on api_server), GET reports progress — both short.
+    ("/radio", "POST", "/radio"),
+    ("/radio/status", "GET", "/radio/status"),
 ]
 
 for _local_path, _method, _remote_path in _RECOMMEND_PROXY_ROUTES:

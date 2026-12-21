@@ -582,11 +582,12 @@ Item {
     // actions as the Albums grid (Browser.qml ctxItems) — Add to queue, Play
     // next, Add to favourites — minus Go to artist, which is where we already
     // are. favUrl is the db: query Lyrion saves an album favourite from.
-    function albumCtx(id, title, favUrl) {
+    function albumCtx(id, title, favUrl, artist) {
         var L = []
         L.push({ icon: "list-plus", label: Tr.t("player.addToQueue"), cb: function() { playItem("album_id", id, "add") } })
         L.push({ icon: "list-start", label: Tr.t("player.playNext"), cb: function() { playItem("album_id", id, "insert") } })
         if (favUrl) L.push({ icon: "heart", label: Tr.t("player.addToFavorites"), cb: function() { addFavorite(favUrl, title, "playlist") } })
+        if (artist) L.push({ icon: "radio", label: Tr.t("player.startRadio"), cb: function() { Ui.startRadio({ seed_type: "album", artist: artist, album: title }) } })
         return L
     }
 
@@ -828,9 +829,12 @@ Item {
             L.push({ icon: "list-start", label: Tr.t("player.playNext"), cb: q(type, "insert") })
         }
         function fav(url, type) { if (url) L.push({ icon: "heart", label: Tr.t("player.addToFavorites"), cb: function() { addFavorite(url, it.text, type) } }) }
+        // "Avvia una radio da qui": seed = {seed_type, artist, album?, title?}
+        function radio(seed) { if (seed && seed.artist) L.push({ icon: "radio", label: Tr.t("player.startRadio"), cb: function() { Ui.startRadio(seed) } }) }
         switch (v) {
         case LibraryModel.Tracks: case LibraryModel.PlaylistTracks:
             queueItems("track_id"); fav(it.favUrl, "audio")
+            radio({ seed_type: "track", artist: it.sub, title: it.text })
             if (it.albumId) L.push({ icon: "disc", label: Tr.t("player.page.goToAlbum"), cb: function() { openAlbum(it.albumId, "") } })
             if (it.artistId) L.push({ icon: "user", label: Tr.t("player.page.goToArtist"), cb: function() { openArtist(it.artistId, it.sub) } })
             if (v === LibraryModel.PlaylistTracks) L.push({ icon: "list-x", label: Tr.t("player.removeFromPlaylist"), danger: true, cb: function() { removeFromPlaylist(row) } })
@@ -840,6 +844,7 @@ Item {
             break
         case LibraryModel.Albums: case LibraryModel.NewMusic:
             queueItems("album_id"); fav(it.favUrl, "playlist")
+            radio({ seed_type: "album", artist: it.sub, album: it.text })
             if (it.artistId) L.push({ icon: "user", label: Tr.t("player.page.goToArtist"), cb: function() { openArtist(it.artistId, it.sub) } })
             break
         case LibraryModel.Recommended:
@@ -872,10 +877,12 @@ Item {
                     })
                 } })
             } else fav(it.favUrl, "playlist")
+            radio({ seed_type: "album", artist: it.sub, album: it.text })
             L.push({ icon: "eye-off", label: Tr.t("recommend.notInterested"), cb: function() { recDismiss(it) } })
             break
         case LibraryModel.Artists: case LibraryModel.Composers:
-            queueItems("artist_id"); fav(it.favUrl, "playlist"); break
+            queueItems("artist_id"); fav(it.favUrl, "playlist")
+            radio({ seed_type: "artist", artist: it.text }); break
         case LibraryModel.Genres: queueItems("genre_id"); fav(it.favUrl, "playlist"); break
         case LibraryModel.Years: queueItems("year"); fav(it.favUrl, "playlist"); break
         case LibraryModel.Playlists:
@@ -885,6 +892,9 @@ Item {
             break
         case LibraryModel.Search:
             if (it.kind === 0) queueItems("artist_id"); else if (it.kind === 1) queueItems("album_id"); else queueItems("track_id")
+            if (it.kind === 0) radio({ seed_type: "artist", artist: it.text })
+            else if (it.kind === 1) radio({ seed_type: "album", artist: it.sub, album: it.text })
+            else radio({ seed_type: "track", artist: it.sub, title: it.text })
             break
         case LibraryModel.PluginItems:
             if (cur.p1 === "favorites") return favoriteMenu(it, row)

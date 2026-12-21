@@ -1785,6 +1785,166 @@ def run(db, rpc, http=None, settings=None, embedder=None, now=None, log=None,
     return summary
 
 
+# ── Station seed ("Start a radio from here") ──────────────────────────────────
+# A one-shot, on-demand list of ~STATION_LIMIT playable tracks seeded by a
+# single track / artist / album. Unlike run() this is live (no SQLite write, no
+# clustering, no embedder) and deliberately weights the streaming services far
+# above the local library, as the owner asked: a "radio" should discover, not
+# replay what is already owned. The caller appends the items to the Lyrion
+# queue. Falls back to a library-only station when no service is signed in.
+
+STATION_LIMIT = 40
+STATION_MAX_SEEDS = 24          # seed + similar artists used to search services
+STATION_TRACKS_PER_ALBUM = 2    # a couple of tracks per found album, for variety
+STATION_SEARCH_BUDGET = 30      # hard cap on plugin searches, so a thin night ends
+
+
+def _library_station_items(rpc, names, exclude_keys, blocked, want):
+    """Up to `want` local-library track items ({kind:'track_id', ...}) by the
+    given artist names, for the station's library fallback/filler. Resolves
+    each name to an artist id, then takes a couple of tracks from each of its
+    albums, skipping albums already in `exclude_keys` and blocked artists."""
+    items, seen = [], set()
+    for name in names:
+        if len(items) >= want:
+            break
+        if norm_text(name) in blocked:
+            continue
+        arts = (rpc('', ['artists', 0, 5, 'search:%s' % name]) or {}).get('artists_loop') or []
+        aid = next((a['id'] for a in arts
+                    if a.get('id') is not None
+                    and norm_text(a.get('artist')) == norm_text(name)), None)
+        if aid is None:
+            continue
+        albums = (rpc('', ['albums', 0, 10, 'artist_id:%s' % aid, 'tags:al'])
+                  or {}).get('albums_loop') or []
+        for al in albums:
+            if len(items) >= want:
+                break
+            if al.get('id') is None or not al.get('album'):
+                continue
+            k = album_key(al.get('artist') or name, al['album'])
+            if k in exclude_keys or k in seen:
+                continue
+            seen.add(k)
+            titles = (rpc('', ['titles', 0, STATION_TRACKS_PER_ALBUM,
+                               'album_id:%s' % al['id'], 'sort:tracknum'])
+                      or {}).get('titles_loop') or []
+            for t in titles:
+                if t.get('id') is None:
+                    continue
+                items.append({'kind': 'track_id', 'track_id': str(t['id']),
+                              'title': t.get('title') or '',
+                              'artist': al.get('artist') or name})
+                if len(items) >= want:
+                    break
+    return items
+
+
+def build_station(db, rpc, http=None, settings=None, seed=None,
+                  limit=STATION_LIMIT, model_dir=None, log=None):
+    """Build a station of up to `limit` playable items seeded by `seed`
+    ({type, artist, album?, title?}). Returns a list of enqueue items, each
+    one of:
+        {'kind': 'url',      'url', 'title', 'artist'}       # a streaming track
+        {'kind': 'track_id', 'track_id', 'title', 'artist'}  # a local track
+    Streaming comes first and fills the list; the library only covers the
+    shortfall. Requires at least `seed['artist']`."""
+    import random
+    settings = clean_settings(settings)
+    seed = seed or {}
+    seed_artist = str(seed.get('artist') or '').strip()
+    if not seed_artist:
+        return []
+    blocked = blocked_artist_keys(db)
+    exclude_keys = set()                         # albums not to (re)offer
+    seed_album = str(seed.get('album') or '').strip()
+    if seed_album:
+        exclude_keys.add(album_key(seed_artist, seed_album))
+
+    # 1. Similar artists: the seed's `related` graph (cached in artist_info;
+    #    at most one network enrich, of the seed itself).
+    key = lastfm_key(settings, model_dir)
+    try:
+        profiles, _ = enrich(db, [seed_artist], http, key, limit=1, log=log)
+    except Exception:
+        profiles = {}
+    related = list((profiles.get(norm_text(seed_artist)) or {}).get('related') or [])
+    seeds, seed_keys = [], set()
+    for name in [seed_artist] + related:
+        nk = norm_text(name)
+        if nk and nk not in seed_keys and nk not in blocked:
+            seed_keys.add(nk)
+            seeds.append(name)
+    seeds = seeds[:STATION_MAX_SEEDS]
+
+    # 2. Streaming first: albums by the seed + similar artists, across the
+    #    services the owner enabled, drilled into playable tracks.
+    services = [s for s in settings['sources'] if s != 'library']
+    player = pick_player(rpc)
+    stream_items, heard, budget = [], set(), STATION_SEARCH_BUDGET
+    searches = [ServiceSearch(rpc, player, s) for s in services] if (services and player) else []
+    try:
+        for name in seeds:
+            if len(stream_items) >= limit or budget <= 0:
+                break
+            for search in searches:
+                if len(stream_items) >= limit or budget <= 0:
+                    break
+                budget -= 1
+                try:
+                    albums = search.albums(name)
+                except Exception as e:
+                    if log:
+                        log.info('station: %s search failed (%s)',
+                                 search.service, type(e).__name__)
+                    continue
+                for a in albums:
+                    ak = album_key(a['artist'], a['album'])
+                    if ak in exclude_keys or norm_text(a['artist']) in blocked:
+                        continue
+                    exclude_keys.add(ak)             # never twice in one station
+                    bi = a.get('browse_item')
+                    if not bi:
+                        continue
+                    try:
+                        res = rpc(player, [search.service, 'items', 0, 200,
+                                           'item_id:%s' % bi, 'menu:1']) or {}
+                        tracks = _tracks_from_loop(res.get('item_loop') or [])
+                    except Exception:
+                        tracks = []
+                    for t in tracks[:STATION_TRACKS_PER_ALBUM]:
+                        url = t.get('url')
+                        if not url:
+                            continue
+                        hk = norm_text(t.get('title')) + '|' + norm_text(a['artist'])
+                        if hk in heard:
+                            continue
+                        heard.add(hk)
+                        stream_items.append(
+                            {'kind': 'url', 'url': url,
+                             'title': t.get('title') or a['album'], 'artist': a['artist']})
+                        if len(stream_items) >= limit:
+                            break
+                    if len(stream_items) >= limit:
+                        break
+    finally:
+        for search in searches:
+            try:
+                search.restore()                     # un-pollute Qobuz history
+            except Exception:
+                pass
+
+    random.shuffle(stream_items)
+    items = stream_items[:limit]
+
+    # 3. The library fills only what streaming could not (weighted far lower).
+    if len(items) < limit:
+        items += _library_station_items(rpc, seeds, exclude_keys, blocked,
+                                         limit - len(items))
+    return items[:limit]
+
+
 def start_run(db, now=None):
     cur = db.execute('INSERT INTO runs (started) VALUES (?)',
                      (time.time() if now is None else now,))

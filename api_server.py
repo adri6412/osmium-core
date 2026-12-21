@@ -13041,6 +13041,98 @@ def api_recommendations_run():
     return jsonify({'success': ok, 'running': ok, 'started': ok}), (200 if ok else 500)
 
 
+# ── Station seed: "Start a radio from here" ──────────────────────────────────
+# On-demand, one-shot radio of ~40 tracks seeded by a track / artist / album,
+# weighted toward the streaming services and appended to the END of the current
+# queue. Built in a background thread (it browses the services over Lyrion,
+# which can take a few seconds); GET /radio/status feeds the kiosk's toast.
+_RADIO_LOCK = threading.Lock()
+_RADIO_STATE = {'building': False, 'added': 0, 'total': 0, 'error': '', 'seed': ''}
+
+
+def _radio_online_allowed():
+    """The owner's "fetch information from the Internet" switch (same flag the
+    recommend runner reads): missing means allowed."""
+    try:
+        with open('/etc/hifi-player/meta-online', encoding='utf-8') as f:
+            return f.read().strip() != '0'
+    except OSError:
+        return True
+
+
+def _radio_worker(seed):
+    """Build the station and append it to the queue, one track at a time so the
+    kiosk sees it grow. Runs off the request thread."""
+    import hifi_metadata
+    added, error = 0, ''
+    try:
+        settings = rec.load_settings()
+        http = hifi_metadata.CLIENT if _radio_online_allowed() else None
+        rpc = lambda player, command: _lms_request(player or '', command, timeout=30)
+        db = rec.open_db()
+        try:
+            items = rec.build_station(db, rpc, http=http, settings=settings,
+                                      seed=seed, log=log)
+        finally:
+            db.close()
+        with _RADIO_LOCK:
+            _RADIO_STATE['total'] = len(items)
+        for it in items:
+            try:
+                if it.get('kind') == 'url' and it.get('url'):
+                    _lms_request('', ['playlist', 'add', it['url'], it.get('title') or ''])
+                elif it.get('kind') == 'track_id' and it.get('track_id'):
+                    _lms_request('', ['playlistcontrol', 'cmd:add',
+                                      'track_id:' + str(it['track_id'])])
+                else:
+                    continue
+                added += 1
+                with _RADIO_LOCK:
+                    _RADIO_STATE['added'] = added
+            except Exception:
+                pass   # a single track failing to enqueue must not stop the rest
+    except Exception as e:
+        error = type(e).__name__
+        log.exception('radio: station build failed')
+    finally:
+        with _RADIO_LOCK:
+            _RADIO_STATE.update(building=False, added=added, error=error)
+    log.info('radio: station done, %d track(s) appended%s', added,
+             ' (error: %s)' % error if error else '')
+
+
+@app.route('/radio', methods=['POST'])
+def api_radio():
+    """Start a station seeded by a track / artist / album and append ~40
+    similar tracks (streaming-weighted) to the END of the current queue.
+    Body: {seed_type: 'track'|'album'|'artist', artist, album?, title?}.
+    Requires at least `artist`. Returns at once; GET /radio/status reports
+    progress."""
+    if rec is None:
+        return jsonify({'success': False, 'error': 'unavailable'}), 400
+    body = request.get_json(silent=True) or {}
+    seed = {'type': str(body.get('seed_type') or body.get('type') or 'artist')[:16],
+            'artist': str(body.get('artist') or '')[:300],
+            'album': str(body.get('album') or '')[:300],
+            'title': str(body.get('title') or '')[:300]}
+    if not seed['artist']:
+        return jsonify({'success': False, 'error': 'no_artist'}), 400
+    with _RADIO_LOCK:
+        if _RADIO_STATE['building']:
+            return jsonify({'success': True, 'building': True, 'busy': True})
+        _RADIO_STATE.update(building=True, added=0, total=0, error='', seed=seed['artist'])
+    threading.Thread(target=_radio_worker, args=(seed,), daemon=True).start()
+    return jsonify({'success': True, 'building': True})
+
+
+@app.route('/radio/status', methods=['GET'])
+def api_radio_status():
+    """{building, added, total, error, seed} — for the kiosk's 'radio ready: N
+    tracks' toast."""
+    with _RADIO_LOCK:
+        return jsonify(dict(_RADIO_STATE))
+
+
 @app.route('/recommend_settings', methods=['GET'])
 def api_recommend_settings():
     if rec is None:

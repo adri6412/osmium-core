@@ -534,6 +534,9 @@ Item {
             { icon: "list-start", label: Tr.t("player.playNext"), cb: function() { Player.cmd(["playlistcontrol", "cmd:insert", "track_id:" + t.id]) } }
         ]
         if (t.url) L.push({ icon: "heart", label: Tr.t("player.addToFavorites"), cb: function() { browser.addFavorite(t.url, t.title, "audio") } })
+        var ra = String(t.sub || album.artist || "")
+        if (ra) L.push({ icon: "radio", label: Tr.t("player.startRadio"), cb: function() {
+            Ui.startRadio({ seed_type: "track", artist: ra, album: String(album.album || ""), title: String(t.title || "") }) } })
         browser.openMenu(L, x, y)
     }
 
@@ -628,6 +631,8 @@ Item {
                 PageButton { icon: "list-start"; visible: !root.isCd; onClicked: root.play("insert") }
                 PageButton { id: favBtn; icon: "heart"; filled: root.isFav
                     visible: !root.isCd && (!!root.album.favorites_url || (root.pluginMode && root.tracks.length > 0)); onClicked: root.toggleFav() }
+                PageButton { icon: "radio"; visible: !root.isCd && !!String(root.album.artist || "")
+                    onClicked: Ui.startRadio({ seed_type: "album", artist: String(root.album.artist || ""), album: String(root.album.album || "") }) }
                 PageButton { icon: "eject"; visible: root.isCd; label: Tr.t("player.page.eject"); onClicked: root.eject() }
             }
 

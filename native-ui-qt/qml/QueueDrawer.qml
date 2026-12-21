@@ -28,7 +28,8 @@ Rectangle {
             qmodel.clear()
             for (var i = 0; i < loop.length; i++) {
                 var it = loop[i]
-                qmodel.append({ id: String(it.id), title: String(it.title || it.track || "—"), artist: String(it.artist || "") })
+                qmodel.append({ id: String(it.id), title: String(it.title || it.track || "—"), artist: String(it.artist || ""),
+                                cover: String(it.coverid || it.id || ""), art: String(it.artwork_url || "") })
             }
             root.cur = r.playlist_cur_index !== undefined ? Number(r.playlist_cur_index) : -1
             // on opening, the queue lands on the current track like Material
@@ -76,6 +77,8 @@ Rectangle {
             required property int index
             required property string title
             required property string artist
+            required property string cover
+            required property string art
             readonly property bool current: index === root.cur
             width: list.width; height: 54
             // 🚨 mai legare `y` sul delegato: la ListView posiziona lei le
@@ -107,17 +110,34 @@ Rectangle {
                 border.width: row.current ? 1 : 0; border.color: Theme.goldA(0.3)
                 Icon { x: 12; anchors.verticalCenter: parent.verticalCenter; name: "grip-vertical"; size: 15; color: dragRow.active && dragRow.cur === row.index ? Theme.white : Theme.silverA(0.4) }   // active:text-white
                 Text {
-                    x: 31; width: 24; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignHCenter
+                    x: 31; width: 22; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignHCenter
                     text: row.current ? "▶" : String(row.index + 1)
                     color: row.current ? Theme.gold : Theme.silverA(0.4); font.family: Theme.mono; font.pixelSize: 11
                 }
+                // piccola copertina dell'album, come nelle code degli streamer
+                // commerciali (BluOS/Eversolo): artwork remoto se c'è, altrimenti
+                // la copertina del brano di libreria
+                Rectangle {
+                    id: cov
+                    x: 55; width: 38; height: 38; radius: 4; clip: true
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Theme.surface
+                    Image {
+                        id: covImg
+                        anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: true
+                        sourceSize.width: 76; sourceSize.height: 76
+                        source: row.art ? Api.imageUrl(row.art)
+                                : row.cover ? Api.lmsBase + "/music/" + row.cover + "/cover?size=80" : ""
+                    }
+                    Icon { anchors.centerIn: parent; visible: covImg.status !== Image.Ready; name: "music"; size: 14; color: Theme.silverA(0.3) }
+                }
                 Text {
-                    x: 59; y: 7; width: parent.width - 59 - 8; height: 17; verticalAlignment: Text.AlignVCenter
+                    x: 102; y: 7; width: parent.width - 102 - 8; height: 17; verticalAlignment: Text.AlignVCenter
                     text: row.title; elide: Text.ElideRight
                     color: row.current ? Theme.white : Theme.wa(0.9); font.family: Theme.font; font.pixelSize: 14; font.bold: row.current
                 }
                 Text {
-                    x: 59; y: 24; width: parent.width - 59 - 8; height: 14; verticalAlignment: Text.AlignVCenter
+                    x: 102; y: 24; width: parent.width - 102 - 8; height: 14; verticalAlignment: Text.AlignVCenter
                     text: row.artist ? row.artist : Tr.t("player.unknownArtist"); elide: Text.ElideRight
                     color: Theme.silverA(0.5); font.family: Theme.font; font.pixelSize: 11
                 }
