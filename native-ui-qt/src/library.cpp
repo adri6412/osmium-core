@@ -584,12 +584,15 @@ void LibraryModel::parse(int view, const QString &cmd, const QVariantMap &res) {
             // back to the small landscape menu tiles.
             if (cover && (container || (favMenu && o.isAudio))) albums++;
         }
-        // The Favourites list should look like the Album grid as soon as most
-        // entries have a cover, even with one or two of them (issue #148) and
-        // whatever the exact mix of albums/tracks (issue #150's "7th flips it
-        // back"). Other plugin lists keep the cautious ≥3-sample, ≥60% test so
-        // a stray covered node does not reshape a navigation menu.
-        m_pluginAlbumList = favMenu ? (total > 0 && albums * 2 >= total)
+        // The Favourites list is always presented as the Album grid (so it
+        // always offers grid / Cover Flow / CD changer like the local library),
+        // whatever the mix of albums/tracks/stations and even when few entries
+        // carry a cover: covered items get a square cover card, the rest fall
+        // back to a menu tile, same as any album grid. (Earlier this needed
+        // ≥50% covers — issues #148/#150 — but the picker should be available
+        // unconditionally on Favourites.) Other plugin lists keep the cautious
+        // ≥3-sample, ≥60% test so a stray covered node does not reshape a menu.
+        m_pluginAlbumList = favMenu ? (total > 0)
                                     : (total >= 3 && albums * 5 >= total * 3);
     }
 }
