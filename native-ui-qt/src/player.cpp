@@ -39,6 +39,7 @@ Player::Player(QObject *parent) : QObject(parent) {
         if (!m_connected && now - m_lastOwnStatus >= 4000) { m_lastOwnStatus = now; pollOwnStatus(); }
         if (m_connected && (m_ownPlayerMissing || !m_serverReachable || m_playerProcessDown)) {
             m_serverReachable = true; m_ownPlayerMissing = false; m_playerProcessDown = false;
+            m_missingSince = 0;
             emit linkDiagChanged();
         }
         // #99: on a stand-in player, keep looking for our own one until it is
@@ -223,7 +224,16 @@ void Player::pollOwnStatus() {
         const bool reachable = m.value("server_reachable").toBool();
         const bool present = m.value("own_player_present").toBool();
         const bool sqRunning = m.value("squeezelite_running").toBool();
-        const bool missing = reachable && !present;
+        const bool rawMissing = reachable && !present;
+        // Debounce: il player sparisce per qualche secondo a ogni riavvio di
+        // squeezelite o rescan di Lyrion. Mostriamo l'overlay solo se manca
+        // senza interruzioni da almeno kOwnPlayerGraceMs (la stessa pazienza di
+        // findPlayer), così non lampeggia sui transitori; una sola risposta
+        // "presente" azzera il conteggio.
+        const qint64 now = m_clock.elapsed();
+        if (!rawMissing) m_missingSince = 0;
+        else if (m_missingSince == 0) m_missingSince = now;
+        const bool missing = rawMissing && now - m_missingSince >= kOwnPlayerGraceMs;
         const bool down = missing && !sqRunning;
         if (reachable != m_serverReachable || missing != m_ownPlayerMissing || down != m_playerProcessDown) {
             m_serverReachable = reachable;

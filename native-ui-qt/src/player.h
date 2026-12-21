@@ -313,6 +313,11 @@ private:
     // "server raggiungibile" per non lampeggiare all'avvio prima della risposta
     bool m_serverReachable = true, m_ownPlayerMissing = false, m_playerProcessDown = false;
     qint64 m_lastOwnStatus = 0;
+    // da quando /own_player_status riporta il player mancante senza interruzioni:
+    // l'overlay compare solo dopo la stessa pazienza di findPlayer (kOwnPlayer
+    // GraceMs), così un hiccup di Lyrion o un riavvio del player non lo fa
+    // lampeggiare. 0 = non mancante. Vedi pollOwnStatus().
+    qint64 m_missingSince = 0;
     QString m_playerName, m_playerId, m_localName;
     // #99: the player in use was picked WITHOUT matching our own name (the
     // name was not known yet, or our squeezelite had not registered with
