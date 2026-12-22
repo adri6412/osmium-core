@@ -990,6 +990,13 @@ LASTFM_BASE = 'https://ws.audioscrobbler.com/2.0/'
 WIKIDATA_SPARQL = 'https://query.wikidata.org/sparql'
 MB_ARTIST_SEARCH = 'https://musicbrainz.org/ws/2/artist'
 DEEZER_API = 'https://api.deezer.com'   # free, no key, no "Pro" wall (unlike Last.fm)
+LISTENBRAINZ_LABS = 'https://labs.api.listenbrainz.org'  # MetaBrainz open data, no key
+# One of the algorithm values the labs similar-artists endpoint accepts (it 400s
+# on anything else); the 100-limit variant gives the widest pool. If MetaBrainz
+# retires it the call just fails and we fall back to Deezer, so this stays a
+# supplement keyed by MBID, never the only related source.
+LB_SIMILAR_ALGO = ('session_based_days_7500_session_300_contribution_5'
+                   '_threshold_10_limit_100_filter_True_skip_30')
 LASTFM_KEY_FILE = 'lastfm.key'
 
 PROFILE_SCHEMA = """
@@ -1076,6 +1083,37 @@ def _deezer_related(name, http, limit=MAX_RELATED):
         return []
 
 
+def _listenbrainz_related(mbid, http, limit=MAX_RELATED):
+    """Similar artists from ListenBrainz's open Labs dataset (MetaBrainz, free,
+    no key), keyed by the MusicBrainz artist MBID. An open stand-in for the now
+    Pro-gated Last.fm getsimilar, complementary to Deezer: it knows artists
+    Deezer does not and vice versa. Returns names ranked by the dataset's score
+    (highest first), possibly empty. Needs the MBID, so a seed whose MusicBrainz
+    lookup failed cannot be keyed here. Re-raises only a dead-network error; any
+    other hiccup (including the endpoint being retired -> 400/404) yields no
+    names, so Deezer stays the fallback."""
+    if not (mbid and re.match(r'^[0-9a-f-]{36}$', mbid)):
+        return []
+    try:
+        res = http.get_json('%s/similar-artists/json?%s' % (
+            LISTENBRAINZ_LABS, _qs({'artist_mbids': mbid,
+                                    'algorithm': LB_SIMILAR_ALGO})),
+            group='listenbrainz')
+        out, seen = [], set()
+        for a in res or []:
+            nm = (a.get('name') or '').strip()
+            k = norm_text(nm)
+            if nm and k and k not in seen:
+                seen.add(k); out.append(nm)
+            if len(out) >= limit:
+                break
+        return out
+    except Exception as e:
+        if type(e).__name__ == 'OfflineError':
+            raise
+        return []
+
+
 def fetch_profile(name, http, key=''):
     """Ask the services about one artist. Returns (profile, found): `found`
     is False when nobody knew the name. Raises whatever the client raises on
@@ -1143,17 +1181,28 @@ def fetch_profile(name, http, key=''):
         except Exception as e:
             if type(e).__name__ == 'OfflineError':
                 raise
-    # Open fallback for similar artists. Wikidata influences are sparse and
-    # Last.fm getsimilar now needs a paid Pro key, so without this the station
+    # Open fallbacks for similar artists. Wikidata influences are sparse and
+    # Last.fm getsimilar now needs a paid Pro key, so without these the station
     # has no related graph and collapses to the seed artist alone. Deezer's
-    # free API fills it (merged after any names the sources above did find).
-    if len(prof['related']) < MAX_RELATED:
-        have = {norm_text(r) for r in prof['related']}
-        for nm in _deezer_related(name, http):
+    # free API is primary; ListenBrainz's open Labs dataset (keyed by the MBID
+    # above) tops up the remaining slots when Deezer knows the artist poorly or
+    # not at all -- the two cover different catalogues. Both are merged, deduped,
+    # after any names the sources above already found. ListenBrainz is only
+    # consulted when Deezer left room, so a well-known artist costs no extra
+    # request (and the dataset is spared).
+    have = {norm_text(r) for r in prof['related']}
+
+    def _merge(source):
+        for nm in source:
             if norm_text(nm) not in have:
                 prof['related'].append(nm); have.add(norm_text(nm))
             if len(prof['related']) >= MAX_RELATED:
                 break
+
+    if len(prof['related']) < MAX_RELATED:
+        _merge(_deezer_related(name, http))           # primary
+    if len(prof['related']) < MAX_RELATED:
+        _merge(_listenbrainz_related(mbid, http))     # only if Deezer left room
     found = bool(mbid or prof['tags'] or prof['related'])
     return prof, found
 
