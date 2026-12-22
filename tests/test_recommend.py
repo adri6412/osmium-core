@@ -12,6 +12,7 @@ network and no embedding model. Covered:
 Run with:  python3 tests/test_recommend.py
 """
 import os
+import re
 import sys
 import unittest
 
@@ -544,6 +545,19 @@ class FakeHttp:
             if q['method'][0] == 'artist.gettoptags':
                 return {'toptags': {'tag': [{'name': t, 'count': 50} for t in k.get('lfm', [])]}}
             return {'similarartists': {'artist': [{'name': s} for s in k.get('similar', [])]}}
+        if group == 'deezer':
+            # Free similar-artists source. `dz` in KNOWN lists Deezer "related"
+            # names; an artist without it is simply unknown to Deezer.
+            if '/search/artist' in url:
+                name = q['q'][0]
+                k = self.known.get(rec.norm_text(name))
+                if not k or 'dz' not in k:
+                    return {'data': []}
+                return {'data': [{'id': k['n'] * 1000, 'name': name}]}
+            m = re.search(r'/artist/(\d+)/related', url)
+            aid = int(m.group(1)) if m else 0
+            k = next((v for v in self.known.values() if v['n'] * 1000 == aid), {})
+            return {'data': [{'name': s} for s in k.get('dz', [])]}
         raise AssertionError(group)
 
 
@@ -572,6 +586,26 @@ class ProfileTestCase(unittest.TestCase):
         self.assertEqual(p['tags'], ['progressive rock', 'classic rock'])   # no "seen live"
         self.assertEqual(p['related'][:2], ['Camel', 'Genesis'])
         self.assertEqual(p['about'], 'English rock band')
+
+    def test_deezer_fills_related_without_lastfm(self):
+        # The open fallback: no Last.fm key, Wikidata gives no influences, yet
+        # Deezer supplies the similar artists the station needs to cross over.
+        known = dict(KNOWN)
+        known['The Strokes'] = {'n': 9, 'country': 'US', 'begin': '1998',
+                                'genres': ['indie rock'],
+                                'dz': ['Arctic Monkeys', 'Interpol', 'The Strokes', 'Franz Ferdinand']}
+        p, found = rec.fetch_profile('The Strokes', FakeHttp(known))   # no key
+        self.assertTrue(found)
+        self.assertEqual(p['related'], ['Arctic Monkeys', 'Interpol', 'Franz Ferdinand'])  # self dropped
+
+    def test_deezer_only_fills_the_gap(self):
+        # When other sources already named related artists, Deezer only tops up
+        # to MAX_RELATED and never duplicates a name already present.
+        known = dict(KNOWN)
+        known['Pink Floyd'] = dict(KNOWN['Pink Floyd'],
+                                   dz=['Genesis', 'Yes', 'King Crimson'])   # Genesis overlaps
+        p, _ = rec.fetch_profile('Pink Floyd', FakeHttp(known), key='abc')
+        self.assertEqual(p['related'], ['Camel', 'Genesis', 'Yes', 'King Crimson'])
 
     def test_no_key_no_lastfm(self):
         http = FakeHttp(KNOWN)
@@ -608,7 +642,7 @@ class ProfileTestCase(unittest.TestCase):
         calls = len(http.urls)
         have, n = rec.enrich(db, ['Pink Floyd', 'Nobody Band', 'Genesis'], http, now=2000)
         self.assertEqual((sorted(have), n), (['genesis', 'pink floyd'], 1))
-        self.assertEqual(len(http.urls), calls + 2)      # only Genesis: MB + Wikidata
+        self.assertEqual(len(http.urls), calls + 3)      # only Genesis: MB + Wikidata + Deezer
         late = 2000 + (rec.PROFILE_RETRY_DAYS + 1) * DAY
         _, n = rec.enrich(db, ['Nobody Band'], http, now=late)
         self.assertEqual(n, 1)                           # unknown: asked again later

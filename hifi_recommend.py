@@ -990,6 +990,7 @@ MAX_RELATED = 8
 LASTFM_BASE = 'https://ws.audioscrobbler.com/2.0/'
 WIKIDATA_SPARQL = 'https://query.wikidata.org/sparql'
 MB_ARTIST_SEARCH = 'https://musicbrainz.org/ws/2/artist'
+DEEZER_API = 'https://api.deezer.com'   # free, no key, no "Pro" wall (unlike Last.fm)
 LASTFM_KEY_FILE = 'lastfm.key'
 
 PROFILE_SCHEMA = """
@@ -1038,6 +1039,42 @@ def _clean_tags(tags, limit=MAX_TAGS):
 def _qs(params):
     import urllib.parse
     return urllib.parse.urlencode(params)
+
+
+def _deezer_related(name, http, limit=MAX_RELATED):
+    """Similar artists from Deezer's free public API (no key, no account):
+    resolve the name to an artist id, then read `/artist/{id}/related`. This is
+    the open stand-in for Last.fm `artist.getsimilar`, which now needs a paid
+    Pro key. Returns a list of artist names (possibly empty). Re-raises only a
+    dead-network error; any other hiccup yields no names, like the rest of the
+    enrichment sources."""
+    try:
+        res = http.get_json(DEEZER_API + '/search/artist?' + _qs(
+            {'q': name, 'limit': 5}), group='deezer')
+        aid = None
+        for a in (res or {}).get('data') or []:
+            if norm_text(a.get('name')) == norm_text(name):
+                aid = a.get('id'); break
+        if aid is None:                       # no exact match: take the top hit
+            top = ((res or {}).get('data') or [None])[0]
+            aid = (top or {}).get('id')
+        if not aid:
+            return []
+        rel = http.get_json('%s/artist/%s/related?%s' % (
+            DEEZER_API, aid, _qs({'limit': limit})), group='deezer')
+        out, seen = [], set()
+        for a in (rel or {}).get('data') or []:
+            nm = (a.get('name') or '').strip()
+            k = norm_text(nm)
+            if nm and k and k != norm_text(name) and k not in seen:
+                seen.add(k); out.append(nm)
+            if len(out) >= limit:
+                break
+        return out
+    except Exception as e:
+        if type(e).__name__ == 'OfflineError':
+            raise
+        return []
 
 
 def fetch_profile(name, http, key=''):
@@ -1098,6 +1135,17 @@ def fetch_profile(name, http, key=''):
         except Exception as e:
             if type(e).__name__ == 'OfflineError':
                 raise
+    # Open fallback for similar artists. Wikidata influences are sparse and
+    # Last.fm getsimilar now needs a paid Pro key, so without this the station
+    # has no related graph and collapses to the seed artist alone. Deezer's
+    # free API fills it (merged after any names the sources above did find).
+    if len(prof['related']) < MAX_RELATED:
+        have = {norm_text(r) for r in prof['related']}
+        for nm in _deezer_related(name, http):
+            if norm_text(nm) not in have:
+                prof['related'].append(nm); have.add(norm_text(nm))
+            if len(prof['related']) >= MAX_RELATED:
+                break
     found = bool(mbid or prof['tags'] or prof['related'])
     return prof, found
 
