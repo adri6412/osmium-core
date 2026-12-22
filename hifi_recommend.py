@@ -984,7 +984,6 @@ PROFILE_RETRY_DAYS = 7        # an artist nobody knew: ask again after this
 MAX_NEW_PROFILES = 60         # artists enriched per run: a shorter burst is
                              # gentler on MusicBrainz (shared User-Agent), the
                              # rest waits for the next run
-MAX_ENRICH_FAILS = 6         # give up a run after this many HTTP errors in a row
 MAX_TAGS = 8
 MAX_RELATED = 8
 LASTFM_BASE = 'https://ws.audioscrobbler.com/2.0/'
@@ -1085,8 +1084,17 @@ def fetch_profile(name, http, key=''):
             'decade': '', 'about': ''}
     mbid = ''
     query = 'artist:"%s"' % name.replace('\\', ' ').replace('"', ' ')
-    mb = http.get_json(MB_ARTIST_SEARCH + '?' + _qs(
-        {'query': query, 'limit': 3, 'fmt': 'json'}), group='mb')
+    # MusicBrainz only supplies tags/country/decade/mbid. It rate-limits hard
+    # (frequent 503/429), so a failure here must NOT abort the whole profile:
+    # otherwise the Deezer related-artist fallback below is never reached and
+    # the station collapses to the seed artist. Offline is still fatal.
+    try:
+        mb = http.get_json(MB_ARTIST_SEARCH + '?' + _qs(
+            {'query': query, 'limit': 3, 'fmt': 'json'}), group='mb')
+    except Exception as e:
+        if type(e).__name__ == 'OfflineError':
+            raise
+        mb = {}
     for a in (mb or {}).get('artists') or []:
         if norm_text(a.get('name')) != norm_text(name):
             continue
@@ -1161,10 +1169,19 @@ def load_profiles(db, names, now=None):
         k = row['name_key']
         if k not in keys:
             continue
-        ttl = PROFILE_TTL_DAYS if row['found'] else PROFILE_RETRY_DAYS
-        if row['found']:
-            have[k] = json.loads(row['data'])
-        if now - row['fetched_at'] < ttl * 86400:
+        prof = json.loads(row['data']) if row['found'] else None
+        if prof is not None:
+            have[k] = prof
+        # A profile we found but whose similar-artist graph is empty is
+        # "incomplete" (cached before the Deezer fallback existed, or while
+        # every related source was dry): retry it on the short cycle so it can
+        # pick up a related graph, rather than trusting it for the full TTL.
+        incomplete = prof is not None and not prof.get('related')
+        ttl = PROFILE_TTL_DAYS if (row['found'] and not incomplete) else PROFILE_RETRY_DAYS
+        age = now - row['fetched_at']
+        # 0 <= age: a fetched_at in the future (a wrong clock when it was
+        # written) is nonsensical -> treat the row as stale and refetch it.
+        if 0 <= age < ttl * 86400:
             stale.discard(k)
     return have, stale
 
@@ -1176,7 +1193,7 @@ def enrich(db, names, http, key='', limit=MAX_NEW_PROFILES, now=None, log=None):
     import json
     now = time.time() if now is None else now
     have, stale = load_profiles(db, names, now)
-    done = fails = 0
+    done = 0
     for name in names:
         k = norm_text(name)
         if k not in stale or http is None:
@@ -1188,19 +1205,14 @@ def enrich(db, names, http, key='', limit=MAX_NEW_PROFILES, now=None, log=None):
             prof, found = fetch_profile(name, http, key)
         except Exception as e:
             # Only the kind of error: a URL could carry the Last.fm key.
-            # A dead link (OfflineError) is final — stop the run. A transient
-            # HTTP error (MusicBrainz 503/429, timeout, ...) is per-request:
-            # skip this artist (it stays stale, retried next run) and carry on,
-            # but give up once too many fail in a row (the host is hard-down).
-            if type(e).__name__ == 'OfflineError' or fails + 1 > MAX_ENRICH_FAILS:
-                if log:
-                    log.info('recommend: enrichment stopped (%s)', type(e).__name__)
-                break
-            done += 1          # the request was spent: keep the run's budget bounded
-            fails += 1
-            continue
+            # fetch_profile swallows per-source hiccups (MusicBrainz 503/429,
+            # timeouts) and falls back across the other sources, so the only
+            # thing it still raises is a dead network (OfflineError) — which is
+            # final: stop the run rather than hammer a host that is unreachable.
+            if log:
+                log.info('recommend: enrichment stopped (%s)', type(e).__name__)
+            break
         done += 1
-        fails = 0
         with db:
             db.execute('INSERT OR REPLACE INTO artist_info '
                        '(name_key, name, data, found, fetched_at) VALUES (?,?,?,?,?)',
