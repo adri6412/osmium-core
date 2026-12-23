@@ -721,6 +721,41 @@ def unmute_digital_output(device, run=None):
     return done
 
 
+def set_mixer_volume_max(device, name, run=None):
+    """Set one playback volume control of the card behind `device` to its
+    maximum (`100%` = 0 dB), on every channel. `name` is a simple control with
+    a playback volume (from mixer_controls, so _MIXER_RE-shaped). Returns True
+    when amixer ran, False when there is no card, the name looks wrong, or
+    amixer failed."""
+    card, _ = parse_device(device)
+    if card is None or card == 'Loopback':
+        return False
+    if not name or not _MIXER_RE.match(name):
+        return False
+    run = run or (lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout)
+    try:
+        run(['amixer', '-q', '-c', card, 'sset', name, '100%', 'unmute'])
+        return True
+    except Exception:
+        return False
+
+
+def raise_hardware_volume(model, device, run=None, mixer_fn=None):
+    """When `model` resolves to hardware volume on `device`, bring the control
+    that `-V` will drive up to 0 dB / 100%. Mirrors unmute_digital_output: a
+    DAC that exposes a volume control (so `auto`/`hardware` adopts it) must not
+    be left at whatever quiet level it powered on with -- unlike a bit-perfect
+    DDC with no control, which always plays at full scale. squeezelite then
+    tracks the Lyrion volume from this 0 dB baseline. Called at adoption (the
+    output is chosen, or the hardware-volume toggle is turned on), never on an
+    unrelated save, so a level the listener set from the volume slider stays.
+    Returns the control it raised, or '' when none applied."""
+    vol, mix = effective_volume(model, device, mixer_fn)
+    if vol == 'hardware' and mix and set_mixer_volume_max(device, mix, run):
+        return mix
+    return ''
+
+
 # ── Model ───────────────────────────────────────────────────────────
 def check_extra(extra):
     """Validate the free-text field. Returns (clean_text, bad_tokens,

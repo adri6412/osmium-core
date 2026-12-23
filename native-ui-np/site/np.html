@@ -9,7 +9,9 @@
 <title>Osmium — Now Playing</title>
 <meta name="description" content="The Osmium Sound Now Playing screen, served by the player itself.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="manifest" href="manifest.webmanifest">
+<!-- use-credentials: /np è dietro sessione; senza, il browser scarica il manifest
+     senza cookie e prende un 401 (innocuo ma rumoroso in console). -->
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <meta name="theme-color" content="#0a0a0a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">

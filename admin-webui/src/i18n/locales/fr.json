@@ -20,7 +20,11 @@
   "app": {
     "logout": "Se déconnecter",
     "library": "Bibliothèque",
-    "support": "Me soutenir"
+    "support": "Me soutenir",
+    "reboot": "Redémarrer",
+    "shutdown": "Éteindre",
+    "rebootConfirm": "Redémarrer Osmium maintenant ? La lecture s'arrête et l'appareil sera de nouveau disponible dans environ une minute.",
+    "shutdownConfirm": "Éteindre Osmium maintenant ? La lecture s'arrête et l'appareil reste éteint jusqu'à ce que vous le rallumiez."
   },
   "auth": {
     "loginTitle": "Connexion",
@@ -243,6 +247,10 @@
       "extPlayers": {
         "label": "Lecteurs externes",
         "desc": "Convertir pour d'autres lecteurs de ce serveur"
+      },
+      "roon": {
+        "label": "Roon",
+        "desc": "Cet appareil comme zone audio Roon"
       },
       "remote": {
         "label": "Télécommande",
@@ -618,6 +626,30 @@
       "cancelled": "Rip annulé",
       "cancelFailed": "Impossible d'annuler",
       "ejectHelp": "Pour un lecteur sans bouton propre : éjecte le disque à tout moment quand aucun rip n'est en cours."
+    },
+    "roon": {
+      "help": "Fait apparaître cet appareil dans Roon comme zone audio : vous pouvez y lire votre bibliothèque Roon depuis n'importe quelle télécommande Roon. Il faut un Roon Server sur votre réseau.",
+      "enabled": "Roon est activé",
+      "disabled": "Roon est désactivé",
+      "downloading": "Téléchargement de Roon Bridge… {pct} %",
+      "starting": "Démarrage…",
+      "running": "Visible dans Roon",
+      "howTo": "Dans Roon, ouvrez Paramètres → Audio, trouvez cet appareil et touchez Activer.",
+      "libraryTitle": "Bibliothèque Roon sur l'écran de l'appareil",
+      "extSearching": "Recherche du Roon Server sur le réseau…",
+      "extAuthorize": "Dans Roon, ouvrez Paramètres → Extensions et activez « Osmium ».",
+      "server": "Roon Server",
+      "zoneHelp": "Quelle zone Roon correspond à cet appareil ? La musique choisie sur son écran y sera lue.",
+      "zoneNone": "Aucune zone pour l'instant : activez d'abord cet appareil dans Roon, sous Paramètres → Audio.",
+      "zonePick": "Choisir…",
+      "zoneFailed": "La zone n'a pas pu être enregistrée.",
+      "oneAtATime": "Roon et le lecteur Osmium partagent le même DAC : un seul joue à la fois, et lancer l'un met l'autre en pause. Le multiroom ne s'applique pas à la musique lue depuis Roon.",
+      "convertNote": "Ces conversions s'appliquent à la musique lue avec Lyrion. Pour Roon, le suréchantillonnage et le DSD se règlent dans l'app Roon (configuration de l'appareil et DSP).",
+      "dspOn": "Le DSP est activé et occupe le DAC : désactivez-le pour utiliser Roon.",
+      "failed": "Impossible de télécharger ou de démarrer Roon Bridge. Vérifiez la connexion internet et réessayez.",
+      "unavailable": "Roon n'est pas disponible sur cet appareil.",
+      "version": "Roon Bridge",
+      "download": "Roon Bridge est un logiciel de Roon Labs : il est téléchargé depuis roonlabs.net à l'activation et se met à jour tout seul. Osmium n'est pas certifié Roon Ready."
     },
     "btSpeakers": {
       "help": "Diffusez vers une enceinte Bluetooth ou un casque. Chaque appareil ajouté devient un lecteur à part entière, avec son propre nom et sa propre file d'attente, à côté du lecteur de cet appareil — vous pouvez ainsi lui envoyer un autre album, ou regrouper les deux. La sortie DAC n'est pas affectée.",
@@ -1053,7 +1085,8 @@
         "cdfront": "Lecteur CD",
         "changer": "Changeur de CD",
         "vinyl": "Vinyle",
-        "cassette": "Cassette"
+        "cassette": "Cassette",
+        "fireplace": "Cheminée"
       },
       "noneHelp": "Lecture en cours affiche les paroles de la chanson.",
       "saved": "Animation enregistrée",

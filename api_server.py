@@ -18,6 +18,7 @@ import urllib.request
 import urllib.parse
 import urllib.error
 import time
+import datetime as _datetime
 import threading
 
 import queue
@@ -32,6 +33,8 @@ import hifi_squeezelite as sq
 import hifi_signal_path
 import hifi_system_tweaks as stw
 import hifi_diskguard
+import hifi_roon
+import hifi_roon_ext
 try:
     import hifi_recommend as rec
 except Exception:   # e.g. numpy missing on an old install: no Recommended, API still up
@@ -2407,6 +2410,14 @@ def set_audio_device(device):
         sq.unmute_digital_output(device)
     except Exception:
         log.exception("set_audio_device: unmute digital output failed")
+    # A DAC that exposes a volume control makes `auto`/`hardware` drive it; bring
+    # that control to 0 dB / 100% as the newly chosen output is adopted, so it is
+    # not left at a quiet power-on level (a bit-perfect DDC with no control always
+    # plays full). squeezelite then follows the Lyrion volume from this baseline.
+    try:
+        sq.raise_hardware_volume(_sq_load(), device)
+    except Exception:
+        log.exception("set_audio_device: raise hardware volume failed")
     _convert_resync()
 
     try:
@@ -2852,14 +2863,23 @@ def set_squeezelite_conf(changes):
                 raise sq.InvalidField('squeezelite.noMixer', 'mixer')
             model['mixer'] = mixers[0]
         return model
-    return _apply_squeezelite_conf(change, 'squeezelite.saved')
+    # Turning the hardware-volume toggle on is an adoption, like choosing the
+    # output: bring the DAC control to 0 dB / 100% before squeezelite restarts.
+    adopt = None
+    if str(changes.get('volume') or '') == 'hardware':
+        def adopt():
+            m = _sq_load()
+            sq.raise_hardware_volume(m, m['output'])
+    return _apply_squeezelite_conf(change, 'squeezelite.saved', on_adopt=adopt)
 
 def reset_squeezelite_conf():
     return _apply_squeezelite_conf(sq.reset_tunables, 'squeezelite.reset')
 
-def _apply_squeezelite_conf(change, msg_key):
+def _apply_squeezelite_conf(change, msg_key, on_adopt=None):
     """`change(model)` returns the new model; it runs under the model's lock
-    (_sq_update), and an InvalidField from it saves nothing."""
+    (_sq_update), and an InvalidField from it saves nothing. `on_adopt`, when
+    given, runs after the write and before the restart (outside the lock), for
+    side effects that the restarted squeezelite should inherit."""
     try:
         changed = _sq_update(change)
     except sq.InvalidField as e:
@@ -2880,6 +2900,11 @@ def _apply_squeezelite_conf(change, msg_key):
         sq.sync_player(_sq_load())
     except Exception:
         log.exception("player-side convert: sync failed")
+    if on_adopt is not None:
+        try:
+            on_adopt()
+        except Exception:
+            log.exception("squeezelite conf: on_adopt failed")
     if changed:
         try:
             r = _restart_squeezelite_if_enabled()
@@ -3374,6 +3399,7 @@ def zone_update(zid, changes):
     except Exception:
         server = '127.0.0.1'
     argv = {}
+    adopt = {}
 
     def change(zones):
         z = sq.find_zone(zones, zid)
@@ -3395,6 +3421,10 @@ def zone_update(zid, changes):
         if 'enabled' in changes:
             z['enabled'] = bool(changes['enabled'])
         argv['after'] = sq.zone_argv(z, server, p2d_subdev=sub)
+        # Choosing the zone's output or turning its hardware-volume toggle on is
+        # an adoption: bring the DAC control to 0 dB / 100% (done after the lock).
+        if 'output' in tunables or str(tunables.get('volume') or '') == 'hardware':
+            adopt['model'], adopt['output'] = dict(z), z['output']
     try:
         sq.update_zones(change, ZONES_CONF)
     except KeyError:
@@ -3404,6 +3434,11 @@ def zone_update(zid, changes):
     except Exception:
         log.exception("zones: update failed")
         return _zones_fail('zones.saveFailed')
+    if adopt:
+        try:
+            sq.raise_hardware_volume(adopt['model'], adopt['output'])
+        except Exception:
+            log.exception("zones: raise hardware volume failed")
     # a new DSD rate or filter only changes what the plugin tells Lyrion to
     # send: the zone's own command line is the same, and the music it is
     # playing need not stop
@@ -6131,9 +6166,50 @@ NOWPLAYING_ANIMATION_CHOICES = NOWPLAYING_ANIMATION_BUILTIN
 NOWPLAYING_ANIMATION_DEFAULT = 'none'
 
 
+# Seasonal scenes: shipped with the interface like the built-in ones, but
+# offered only for a few weeks a year. Their ids are reserved, so the store
+# can never list or install a scene under one of them.
+NOWPLAYING_ANIMATION_SEASONAL = ('fireplace',)
+NOWPLAYING_ANIMATION_SEASONAL_NAMES = {'fireplace': {'en': 'Fireplace', 'it': 'Caminetto'}}
+NOWPLAYING_ANIMATION_RESERVED = NOWPLAYING_ANIMATION_BUILTIN + NOWPLAYING_ANIMATION_SEASONAL
+
+
+def _season_today():
+    """Today in the unit's time zone. HIFI_SEASON_DATE=YYYY-MM-DD overrides it,
+    to try the Christmas window on a bench at any time of the year."""
+    forced = os.environ.get('HIFI_SEASON_DATE', '').strip()
+    if forced:
+        try:
+            return _datetime.date.fromisoformat(forced)
+        except ValueError:
+            pass
+    return _datetime.date.today()
+
+
+def _season_state(today=None):
+    """The Christmas window: { active, announce, season }. The seasonal scenes
+    are offered from 24 December to 6 January, both included, and announced
+    from the 25th. season is the year the window opened in (the first days of
+    January still belong to the previous one), 0 outside it."""
+    today = today or _season_today()
+    md = (today.month, today.day)
+    active = md >= (12, 24) or md <= (1, 6)
+    season = (today.year if today.month == 12 else today.year - 1) if active else 0
+    return {'active': active, 'announce': active and md != (12, 24), 'season': season}
+
+
+def seasonal_animations():
+    """[{id, name:{en,it}}] of the seasonal scenes on offer today."""
+    if not _season_state()['active']:
+        return []
+    return [{'id': a, 'name': dict(NOWPLAYING_ANIMATION_SEASONAL_NAMES[a])} for a in NOWPLAYING_ANIMATION_SEASONAL]
+
+
 def nowplaying_animation_choices():
-    """Built-in ids, then those installed from the animation store."""
-    return list(NOWPLAYING_ANIMATION_BUILTIN) + [a['id'] for a in list_store_animations()]
+    """Built-in ids, the seasonal ones while their window is open, then those
+    installed from the animation store."""
+    return (list(NOWPLAYING_ANIMATION_BUILTIN) + [a['id'] for a in seasonal_animations()]
+            + [a['id'] for a in list_store_animations()])
 
 # Error text for a refused id, added to the shared catalogue (hifi_i18n.py)
 # unless it already carries one, so _t() below answers in both languages.
@@ -6141,8 +6217,11 @@ _I18N_MESSAGES.setdefault('prefs.animationUnknown',
                           {'en': 'That animation is not available', 'it': 'Questa animazione non è disponibile'})
 
 def get_nowplaying_animation():
-    """Return { animation, choices, store }: store lists the installed store
-    animations with their names and scene file, for the settings screens."""
+    """Return { animation, choices, store, seasonal, season }: store lists the
+    installed store animations with their names and scene file, seasonal the
+    seasonal scenes on offer today (empty out of season), for the settings
+    screens. A seasonal choice reads as "none" out of season but stays in the
+    file, so it comes back by itself when the window opens again."""
     animation = NOWPLAYING_ANIMATION_DEFAULT
     try:
         with open(NOWPLAYING_ANIMATION_FILE) as f:
@@ -6150,10 +6229,13 @@ def get_nowplaying_animation():
     except Exception:
         pass
     store = list_store_animations()
-    choices = list(NOWPLAYING_ANIMATION_BUILTIN) + [a['id'] for a in store]
+    state = _season_state()
+    seasonal = seasonal_animations()
+    choices = list(NOWPLAYING_ANIMATION_BUILTIN) + [a['id'] for a in seasonal] + [a['id'] for a in store]
     if animation not in choices:
         animation = NOWPLAYING_ANIMATION_DEFAULT
-    return {'animation': animation, 'choices': choices, 'store': store}
+    return {'animation': animation, 'choices': choices, 'store': store, 'seasonal': seasonal,
+            'season': {'announce': state['announce'], 'season': state['season']}}
 
 def set_nowplaying_animation(animation):
     """Persist the animation choice. A built-in id or an installed store one;
@@ -6829,7 +6911,7 @@ def _anim_installed_store():
     except OSError:
         return out
     for aid in names:
-        if not _ANIM_ID_RE.match(aid) or aid in NOWPLAYING_ANIMATION_BUILTIN:
+        if not _ANIM_ID_RE.match(aid) or aid in NOWPLAYING_ANIMATION_RESERVED:
             continue
         meta = _anim_read_meta(aid)
         if meta is None:
@@ -7042,7 +7124,7 @@ def _anim_store_refresh():
         if catalog is not None:
             installed = _anim_installed_store()
             for entry in catalog:
-                if (entry['id'] in installed and entry['id'] not in NOWPLAYING_ANIMATION_BUILTIN
+                if (entry['id'] in installed and entry['id'] not in NOWPLAYING_ANIMATION_RESERVED
                         and entry['version'] > installed[entry['id']] and entry['format'] <= ANIM_SCENE_FORMAT):
                     with _anim_store_lock:
                         if entry['id'] in _anim_store['jobs'] and _anim_store['jobs'][entry['id']].get('state') != 'error':
@@ -7091,7 +7173,7 @@ def get_anim_store(summary=False):
     items = []
     for entry in catalog:
         aid = entry['id']
-        if aid in NOWPLAYING_ANIMATION_BUILTIN:
+        if aid in NOWPLAYING_ANIMATION_RESERVED:
             continue
         have = installed.get(aid)
         supported = entry['format'] <= ANIM_SCENE_FORMAT
@@ -7134,7 +7216,7 @@ def anim_store_install(aid):
     entry = _anim_find_entry(aid) if _ANIM_ID_RE.match(aid) else None
     if entry is None:
         return {'success': False, **_anim_msg('animStore.unknown')}
-    if aid in NOWPLAYING_ANIMATION_BUILTIN:
+    if aid in NOWPLAYING_ANIMATION_RESERVED:
         return {'success': False, **_anim_msg('animStore.builtin')}
     if entry['format'] > ANIM_SCENE_FORMAT:
         return {'success': False, **_anim_msg('animStore.unsupported')}
@@ -8105,6 +8187,11 @@ def set_dsp(config):
                 'code': 'dsp.unavailable', 'message': _t('dsp.unavailable', _lang())}
     st = _read_dsp_state()
     enabled = bool(config['enabled']) if 'enabled' in config else st['enabled']
+    if enabled and not st['enabled'] and hifi_roon.enabled():
+        # CamillaDSP holds the DAC for as long as it runs; Roon Bridge opens the
+        # same device directly and would only ever get "busy".
+        return {'success': False, 'available': True,
+                'code': 'dsp.roonOn', 'message': _t('dsp.roonOn', _lang())}
     crossfeed = bool(config['crossfeed']) if 'crossfeed' in config else st['crossfeed']
     room_correction = bool(config['room_correction']) if 'room_correction' in config else st['room_correction']
     bands = _clean_bands(config['bands']) if 'bands' in config else st['bands']
@@ -11767,6 +11854,178 @@ def api_set_player_enabled():
     data = request.get_json(silent=True) or {}
     return jsonify(set_player_enabled(bool(data.get('enabled'))))
 
+# ── Roon library in the kiosk: the extension link ──
+# One RoonLink lives in this process while the Roon switch is on. It pairs with
+# the Roon Server as an extension, browses its library for the kiosk and decides
+# who gets the DAC between Lyrion (squeezelite) and Roon (the Bridge).
+_roon_link = None
+_roon_link_lock = threading.Lock()
+
+def _roon_lms_playing():
+    mac = _own_player_mac()
+    if not mac:
+        return False
+    try:
+        return str((_lms_request(mac, ['mode', '?'], timeout=2) or {}).get('_mode', '')) == 'play'
+    except Exception:
+        return False
+
+def _roon_lms_pause():
+    mac = _own_player_mac()
+    if mac:
+        _lms_pause(mac)
+
+def _roon_dac_holder():
+    try:
+        card, _ = sq.parse_device(str(_sq_load().get('output') or ''))
+        return hifi_roon_ext.pcm_holder(card) if card else ''
+    except Exception:
+        return ''
+
+def _roon_machine_uid():
+    try:
+        with open('/etc/machine-id') as f:
+            return f.read().strip()[:12]
+    except Exception:
+        return ''
+
+def _roon_link_sync():
+    """Run the link exactly when the Roon switch is on (and the Roon API
+    library is in the image). Returns the live link or None."""
+    global _roon_link
+    with _roon_link_lock:
+        want = hifi_roon.enabled() and hifi_roon_ext.library_available()
+        if want and _roon_link is None:
+            _roon_link = hifi_roon_ext.RoonLink(
+                name=_current_player_name(), uid=_roon_machine_uid(),
+                lms_playing=_roon_lms_playing, lms_pause=_roon_lms_pause,
+                dac_holder=_roon_dac_holder)
+            _roon_link.start()
+        elif not want and _roon_link is not None:
+            link, _roon_link = _roon_link, None
+            threading.Thread(target=link.stop, daemon=True, name='roon-link-stop').start()
+        return _roon_link
+
+def _roon_fail(code):
+    key = 'roon.' + code
+    return {'ok': False, 'success': False, 'code': key, 'message': _t(key, _lang())}
+
+def get_roon_status():
+    st = hifi_roon.status()
+    st['dsp_on'] = _read_dsp_state()['enabled']
+    st['library'] = hifi_roon_ext.library_available()
+    link = _roon_link
+    st['link'] = link.status() if link is not None else {
+        'connected': False, 'found': False, 'waiting': False, 'core': '',
+        'zones': [], 'zone': '', 'zone_name': ''}
+    return st
+
+def get_roon_now():
+    link = _roon_link
+    if link is None:
+        return {'active': False, 'linked': False}
+    now = link.now()
+    # the format lights: what the DAC is really fed (the kernel's word)
+    now['output'] = hifi_signal_path.roon_format() if now.get('active') else None
+    return now
+
+def get_roon_signal_path():
+    link = _roon_link
+    if link is None:
+        return {'success': False}
+    return dict(hifi_signal_path.describe_roon(link.status(), link.now()), success=True)
+
+def set_roon_zone(output_id):
+    link = _roon_link
+    if link is None or not link.set_zone(str(output_id or '')):
+        return dict(get_roon_status(), **_roon_fail('zoneFailed'))
+    return dict(get_roon_status(), success=True)
+
+def _roon_path(path):
+    # [[title, subtitle], …] from the root, or None when the caller sent none
+    if not isinstance(path, list):
+        return None
+    return [(str(p[0]), str(p[1])) for p in path if isinstance(p, list) and len(p) == 2]
+
+def roon_browse(key, level, offset, list_id=0, path=None):
+    link = _roon_link
+    if link is None:
+        return _roon_fail('offline')
+    r = link.browse(key=str(key or ''), level=int(level or 0), offset=max(0, int(offset or 0)),
+                    list_id=int(list_id or 0), path=_roon_path(path))
+    return r if r.get('ok') else _roon_fail(r.get('code') or 'offline')
+
+def roon_play(key, level, action='play', path=None):
+    link = _roon_link
+    if link is None:
+        return _roon_fail('offline')
+    r = link.play(str(key or ''), level=int(level or 0), action=str(action or 'play'), path=_roon_path(path))
+    return {'ok': True, 'success': True} if r.get('ok') else _roon_fail(r.get('code') or 'notPlayable')
+
+def roon_control(action, value):
+    link = _roon_link
+    ok = bool(link is not None and link.control(str(action or ''), value))
+    return {'ok': ok, 'success': ok}
+
+def set_roon_enabled(enabled):
+    """Turn Roon Bridge on or off. The first activation downloads the Bridge
+    in the background: the answer carries installing=True and /roon/status
+    reports the progress."""
+    def fail(code):
+        return dict(get_roon_status(), success=False, code=code, message=_t(code, _lang()))
+    if enabled:
+        if _update_in_progress():
+            return fail('update.inProgressRetry')
+        if _read_dsp_state()['enabled']:
+            return fail('roon.dspOn')
+    ok, code = hifi_roon.set_enabled(enabled)
+    _roon_link_sync()
+    if not ok:
+        return fail('roon.unavailable' if code == 'unavailable' else 'roon.toggleFailed')
+    st = get_roon_status()
+    key = 'roon.disabled' if not enabled else ('roon.installing' if st['installing'] else 'roon.enabled')
+    return dict(st, success=True, message=_t(key, _lang()))
+
+@app.route('/roon/status', methods=['GET'])
+def api_roon_status():
+    return jsonify(get_roon_status())
+
+@app.route('/roon/enable', methods=['POST'])
+def api_roon_enable():
+    data = request.get_json(silent=True) or {}
+    return jsonify(set_roon_enabled(bool(data.get('enabled'))))
+
+@app.route('/roon/now', methods=['GET'])
+def api_roon_now():
+    return jsonify(get_roon_now())
+
+@app.route('/roon/zone', methods=['POST'])
+def api_roon_zone():
+    data = request.get_json(silent=True) or {}
+    return jsonify(set_roon_zone(data.get('zone')))
+
+def _roon_int(value):
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+@app.route('/roon/browse', methods=['POST'])
+def api_roon_browse():
+    data = request.get_json(silent=True) or {}
+    return jsonify(roon_browse(data.get('key'), _roon_int(data.get('level')), _roon_int(data.get('offset')),
+                               _roon_int(data.get('list')), data.get('path')))
+
+@app.route('/roon/play', methods=['POST'])
+def api_roon_play():
+    data = request.get_json(silent=True) or {}
+    return jsonify(roon_play(data.get('key'), _roon_int(data.get('level')), data.get('action'), data.get('path')))
+
+@app.route('/roon/control', methods=['POST'])
+def api_roon_control():
+    data = request.get_json(silent=True) or {}
+    return jsonify(roon_control(data.get('action'), data.get('value')))
+
 @app.route('/ui_rotation', methods=['GET'])
 def api_ui_rotation():
     return jsonify(get_ui_rotation())
@@ -12044,6 +12303,12 @@ def api_set_system_tweaks():
 def api_signal_path():
     a = request.args
     flag = lambda k: a.get(k) in ('1', 'true')
+    if a.get('source') == 'roon':
+        try:
+            return jsonify(get_roon_signal_path())
+        except Exception:
+            log.exception("signal_path (roon) failed")
+            return jsonify({'success': False})
     try:
         main = _sq_load()
     except Exception:
@@ -12776,6 +13041,221 @@ def api_recommendations_run():
     return jsonify({'success': ok, 'running': ok, 'started': ok}), (200 if ok else 500)
 
 
+# ── Station seed: "Start a radio from here" ──────────────────────────────────
+# On-demand, one-shot radio of ~40 tracks seeded by a track / artist / album,
+# weighted toward the streaming services and appended to the END of the current
+# queue. Built in a background thread (it browses the services over Lyrion,
+# which can take a few seconds); GET /radio/status feeds the kiosk's toast.
+_RADIO_LOCK = threading.Lock()
+_RADIO_STATE = {'building': False, 'added': 0, 'total': 0, 'error': '', 'seed': '',
+                'continuous': False, 'playing': False}
+# Signalled to end the current endless ("continuous") radio loop. Each worker
+# captures its own Event; starting a new radio, or POST /radio/stop, sets it.
+_RADIO_CUR_STOP = threading.Event()
+
+_RADIO_REFILL_AT = 5      # top up when this few tracks remain after the current
+_RADIO_POLL_SECS = 6      # pause between queue polls in the endless loop
+_RADIO_DROP_SLACK = 2     # a playlist this much shorter than expected = replaced
+
+
+def _radio_online_allowed():
+    """The owner's "fetch information from the Internet" switch (same flag the
+    recommend runner reads): missing means allowed."""
+    try:
+        with open('/etc/hifi-player/meta-online', encoding='utf-8') as f:
+            return f.read().strip() != '0'
+    except OSError:
+        return True
+
+
+def _radio_rpc(player, command):
+    """Lyrion CLI call used across the radio code (longer timeout: it browses
+    streaming services)."""
+    return _lms_request(player or '', command, timeout=30)
+
+
+def _radio_track_key(it):
+    """(enqueue-id, 'artist|title') for one station item, for cross-round
+    de-duplication of an endless radio."""
+    iid = it['url'] if it.get('kind') == 'url' else 'track_id:' + str(it.get('track_id') or '')
+    tk = rec.norm_text(it.get('title')) + '|' + rec.norm_text(it.get('artist'))
+    return iid, tk
+
+
+def _radio_enqueue(player, it):
+    """Append one station item to the END of `player`'s queue. True on success."""
+    if it.get('kind') == 'url' and it.get('url'):
+        _lms_request(player, ['playlist', 'add', it['url'], it.get('title') or ''])
+        return True
+    if it.get('kind') == 'track_id' and it.get('track_id'):
+        _lms_request(player, ['playlistcontrol', 'cmd:add', 'track_id:' + str(it['track_id'])])
+        return True
+    return False
+
+
+def _radio_status_counts(player):
+    """(playlist_tracks, playlist_cur_index, mode) from the player's status."""
+    st = _lms_request(player, ['status', '-', 1, 'tags:']) or {}
+    def _int(v):
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return 0
+    return _int(st.get('playlist_tracks')), _int(st.get('playlist_cur_index')), str(st.get('mode') or '')
+
+
+def _radio_keep_going(seed, player, stop_evt, ex_ids, ex_tracks, http, settings):
+    """Endless radio: watch the queue and, as it nears the end, append another
+    seed-anchored batch of fresh tracks. Stops when the user plays something
+    else / clears the queue, when playback ends, when the pool is exhausted, or
+    when `stop_evt` is set. Tracks already queued are never touched."""
+    expected_total, empties = None, 0
+    try:
+        while not stop_evt.is_set():
+            total, idx, mode = _radio_status_counts(player)
+            if total <= 0:
+                break                                   # queue cleared
+            if expected_total is None:
+                expected_total = total
+            if total < expected_total - _RADIO_DROP_SLACK:
+                break                                   # queue replaced by the user
+            remaining = total - 1 - idx
+            if mode == 'stop' and remaining <= 0:
+                break                                   # playback ended
+            if remaining <= _RADIO_REFILL_AT:
+                db = rec.open_db()
+                try:
+                    more = rec.build_station(db, _radio_rpc, http=http, settings=settings,
+                                             seed=seed, exclude_ids=ex_ids,
+                                             exclude_tracks=ex_tracks, log=log)
+                finally:
+                    db.close()
+                added_now = 0
+                for it in more:
+                    if stop_evt.is_set():
+                        break
+                    try:
+                        if _radio_enqueue(player, it):
+                            iid, tk = _radio_track_key(it)
+                            ex_ids.add(iid)
+                            ex_tracks.add(tk)
+                            added_now += 1
+                    except Exception:
+                        pass
+                if added_now == 0:
+                    empties += 1
+                    if empties >= 2:
+                        break                           # pool exhausted
+                else:
+                    empties = 0
+                    total, _, _ = _radio_status_counts(player)
+                    expected_total = total or expected_total
+                    with _RADIO_LOCK:
+                        _RADIO_STATE['added'] += added_now
+            stop_evt.wait(_RADIO_POLL_SECS)
+    except Exception:
+        log.exception('radio: keep-going loop failed')
+    finally:
+        with _RADIO_LOCK:
+            _RADIO_STATE.update(continuous=False, playing=False)
+    log.info('radio: endless loop ended')
+
+
+def _radio_worker(seed, continuous, stop_evt):
+    """Build the station and append it to the queue, one track at a time so the
+    kiosk sees it grow. When `continuous`, keep the queue topped up with fresh
+    seed-anchored tracks afterwards, until stopped. Runs off the request thread."""
+    import hifi_metadata
+    added, error = 0, ''
+    ex_ids, ex_tracks = set(), set()
+    http = hifi_metadata.CLIENT if _radio_online_allowed() else None
+    settings = rec.load_settings()
+    player = rec.pick_player(_radio_rpc) or ''
+    try:
+        db = rec.open_db()
+        try:
+            items = rec.build_station(db, _radio_rpc, http=http, settings=settings,
+                                      seed=seed, log=log)
+        finally:
+            db.close()
+        with _RADIO_LOCK:
+            _RADIO_STATE['total'] = len(items)
+        for it in items:
+            try:
+                if _radio_enqueue(player, it):
+                    iid, tk = _radio_track_key(it)
+                    ex_ids.add(iid)
+                    ex_tracks.add(tk)
+                    added += 1
+                    with _RADIO_LOCK:
+                        _RADIO_STATE['added'] = added
+            except Exception:
+                pass   # a single track failing to enqueue must not stop the rest
+    except Exception as e:
+        error = type(e).__name__
+        log.exception('radio: station build failed')
+    finally:
+        with _RADIO_LOCK:
+            # the first batch is done: the kiosk's "ready: N tracks" toast fires
+            # now even if an endless loop then keeps running in the background.
+            _RADIO_STATE.update(building=False, added=added, error=error)
+    log.info('radio: station done, %d track(s) appended%s', added,
+             ' (error: %s)' % error if error else '')
+    if continuous and not error and not stop_evt.is_set():
+        _radio_keep_going(seed, player, stop_evt, ex_ids, ex_tracks, http, settings)
+
+
+@app.route('/radio', methods=['POST'])
+def api_radio():
+    """Start a station seeded by a track / artist / album and append ~40
+    similar tracks (streaming-weighted) to the END of the current queue.
+    Body: {seed_type: 'track'|'album'|'artist', artist, album?, title?,
+    continuous?}. With `continuous` the queue is then kept topped up endlessly.
+    Requires at least `artist`. Returns at once; GET /radio/status reports
+    progress."""
+    global _RADIO_CUR_STOP
+    if rec is None:
+        return jsonify({'success': False, 'error': 'unavailable'}), 400
+    body = request.get_json(silent=True) or {}
+    seed = {'type': str(body.get('seed_type') or body.get('type') or 'artist')[:16],
+            'artist': str(body.get('artist') or '')[:300],
+            'album': str(body.get('album') or '')[:300],
+            'title': str(body.get('title') or '')[:300]}
+    if not seed['artist']:
+        return jsonify({'success': False, 'error': 'no_artist'}), 400
+    continuous = bool(body.get('continuous'))
+    with _RADIO_LOCK:
+        if _RADIO_STATE['building']:
+            return jsonify({'success': True, 'building': True, 'busy': True})
+        _RADIO_CUR_STOP.set()               # end any endless loop from a prior seed
+        stop_evt = threading.Event()
+        _RADIO_CUR_STOP = stop_evt
+        _RADIO_STATE.update(building=True, added=0, total=0, error='',
+                            seed=seed['artist'], continuous=continuous,
+                            playing=continuous)
+    threading.Thread(target=_radio_worker, args=(seed, continuous, stop_evt),
+                     daemon=True).start()
+    return jsonify({'success': True, 'building': True, 'continuous': continuous})
+
+
+@app.route('/radio/stop', methods=['POST'])
+def api_radio_stop():
+    """Stop an endless radio's refills. Tracks already in the queue keep
+    playing; this only ends the top-up loop. Idempotent."""
+    _RADIO_CUR_STOP.set()
+    with _RADIO_LOCK:
+        _RADIO_STATE.update(continuous=False, playing=False)
+    return jsonify({'success': True})
+
+
+@app.route('/radio/status', methods=['GET'])
+def api_radio_status():
+    """{building, added, total, error, seed, continuous, playing} — for the
+    kiosk's 'radio ready: N tracks' toast and the continuous state."""
+    with _RADIO_LOCK:
+        return jsonify(dict(_RADIO_STATE))
+
+
 @app.route('/recommend_settings', methods=['GET'])
 def api_recommend_settings():
     if rec is None:
@@ -12860,4 +13340,5 @@ if __name__ == '__main__':
     threading.Thread(target=_anim_store_background, daemon=True, name='anim-store').start()
     threading.Thread(target=_bt_autopair_background, daemon=True, name='bt-autopair').start()
     threading.Thread(target=_recommend_collector, daemon=True, name='recommend-plays').start()
+    threading.Thread(target=_roon_link_sync, daemon=True, name='roon-link-boot').start()
     app.run(host='127.0.0.1', port=8000, threaded=True)

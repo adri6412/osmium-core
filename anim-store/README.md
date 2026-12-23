@@ -44,7 +44,13 @@ to the box it is given) and the still of the Settings card.
   unknown), `trackId`, `repeatMode`, `shuffleMode`;
 - the track playing, as opposed to `title` / `subtitle`, which are the album
   and its artist: `trackTitle`, `trackArtist`;
-- levels (this device's own audio): `levelL`, `levelR` (0..100).
+- levels (this device's own audio): `levelL`, `levelR` (0..100);
+- spectrum (the same audio): `spectrum`, declared as `property var spectrum:
+  []`: 16 values 0..100, log-spaced bands from 40 Hz (first) to 16 kHz
+  (last), raw, about 30 a second, so the scene smooths them itself. It is
+  **empty** whenever there is nothing to give (DSD, nothing playing, a
+  firmware older than this input), so a scene that uses it must also work
+  from `levelL` / `levelR` alone.
 
 It may import `QtQuick`, `QtQuick.Effects` and `QtQuick.Shapes`. Its own
 components are other `.qml` files of the folder.

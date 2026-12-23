@@ -26,7 +26,10 @@ Item {
     // Spotify...) put in from its long-press menu { title, artUrl, urls (its
     // tracks' addresses, read when it goes in: stable, unlike the app's item
     // ids, which follow its menus and searches), or failing those url (what
-    // Favourites would keep) or cmd + item (the app's own item) }.
+    // Favourites would keep) or cmd + item (the app's own item) }, or an album
+    // of the Roon library { roon, title, sub, artUrl, path (the rows to open
+    // from the top of Roon's library, by name) }. Roon's discs play from
+    // Roon's queue: the changer holds those or the others, never both.
     property var changerDiscs: {
         try { var d = JSON.parse(Sys.conf("changer-discs", "[]")); return Array.isArray(d) ? d : [] } catch (e) { return [] }
     }
@@ -43,6 +46,7 @@ Item {
     }
     // what tells two discs apart
     function changerUid(d) {
+        if (d.roon) return "r:" + JSON.stringify(d.path)
         return d.id ? "a:" + d.id : "u:" + (d.urls && d.urls.length ? d.urls[0] : d.url || d.cmd + ":" + d.item)
     }
     // the Lyrion commands that load a disc (the queue replaced) or add it
@@ -146,13 +150,22 @@ Item {
         var discs = []
         for (var i = 0; i < albums.length && discs.length < 101; i++) {
             var d = changerDiscOf(albums[i])
-            if (d && (d.id || (d.urls && d.urls.length) || d.url || d.item)) discs.push(d)
+            if (d && (d.roon || d.id || (d.urls && d.urls.length) || d.url || d.item)) discs.push(d)
         }
         if (!discs.length) return
+        var roon = !!discs[0].roon
+        discs = discs.filter(function(d) { return !!d.roon === roon })
         var before = changerDiscs, kept = changerPlaying() && before.length <= discs.length
         for (var j = 0; kept && j < before.length; j++) kept = changerUid(before[j]) === changerUid(discs[j])
         changerSave(discs)
         setChangerPending(false)
+        if (roon) {
+            changerAwaitPlay = false
+            changerRoon(discs, kept ? before.length : 0, !kept)
+            setExpanded(true)
+            np.openStage("changer")
+            return
+        }
         // A new load goes into the queue without playing: the music starts
         // when the changer has put disc 1 in its drive (changerAwaitPlay).
         var cmds = kept ? [] : [["playlist", "clear"]]
@@ -163,6 +176,21 @@ Item {
         })
         setExpanded(true)
         np.openStage("changer")
+    }
+    // Roon's discs from `from` on, one after the other: the first plays now
+    // (Roon has no "queue it and wait", so the music starts while the changer
+    // is still taking the disc), the others join Roon's queue.
+    function changerRoon(discs, from, play) {
+        var k = from
+        function next() {
+            if (k >= discs.length) return
+            var first = play && k === from
+            Api.post(Api.apiBase + "/roon/play", { path: discs[k++].path, action: first ? "play" : "queue" }, function(ok, d) {
+                if (ok && d && d.ok) next()
+                else toast.say("alert-circle", (d && d.message) || Tr.t("player.connectionErrorTitle"))
+            })
+        }
+        next()
     }
     // An album from an app, put in from its long-press menu: the next disc.
     // When the changer is the one playing it joins its queue at once;
@@ -179,12 +207,13 @@ Item {
             })
             return
         }
-        var discs = changerDiscs.slice()
+        // Roon's discs in it: an app's album starts the changer anew
+        var discs = changerDiscs.length && changerDiscs[0].roon ? [] : changerDiscs.slice()
         for (var i = 0; i < discs.length; i++) if (changerUid(discs[i]) === changerUid(d)) {
             toast.say("disc-3", Tr.tf("player.changer.putDone", "n", String(i + 1)))
             return
         }
-        var playing = changerPlaying()
+        var playing = discs.length > 0 && changerPlaying()
         discs.push(d)
         changerSave(discs)
         if (playing) {
@@ -218,7 +247,10 @@ Item {
     // Empty the changer: no discs in it any more, and its queue cleared when
     // it is the one playing (an unrelated queue is left alone).
     function changerClear() {
-        if (changerPlaying()) Player.cmd(["playlist", "clear"])
+        if (changerPlaying()) {
+            if (!changerDiscs[0].roon) Player.cmd(["playlist", "clear"])
+            else if (Player.source === "roon") Player.stopPlayback()
+        }
         changerSave([])
         setChangerPending(false)
         changerAwaitPlay = false
@@ -264,22 +296,43 @@ Item {
             if (!ok) return
             list = list || []
             list.sort(function(a, b) { return (b.isOwn ? 1 : 0) - (a.isOwn ? 1 : 0) })
-            if (list.length <= 1) { toast.show(Tr.t("player.noOtherPlayers")); return }
+            // Roon is not a Lyrion player, but to the owner it is one more
+            // thing this screen can drive: its zone closes the list.
+            var roonAt = Player.roonLinked ? list.length : -1
+            if (list.length + (roonAt >= 0 ? 1 : 0) <= 1) { toast.show(Tr.t("player.noOtherPlayers")); return }
+            var onRoon = Player.source === "roon"
             var labels = [], cur = -1
             for (var i = 0; i < list.length; i++) {
                 labels.push(list[i].isOwn ? list[i].name + " · " + Tr.t("player.thisDevice") : list[i].name)
-                if (list[i].id === Player.playerId) cur = i
+                if (!onRoon && list[i].id === Player.playerId) cur = i
+            }
+            if (roonAt >= 0) {
+                labels.push(Player.roonZone ? "Roon · " + Player.roonZone : "Roon")
+                if (onRoon) cur = roonAt
             }
             // The lead toggle "keep playing" (off by default) turns the pick
             // from "drive this player instead" into "move the music here", the
             // way the phone app does it. Picking the player already driven does
-            // nothing to move — it just stays driving it.
+            // nothing to move — it just stays driving it. Nothing moves to or
+            // from Roon either: its queue is its own.
             dialogs.pick(Tr.t("player.selectPlayer"), labels, cur, function(i, moveMusic) {
+                if (i === roonAt) { if (!onRoon) pickRoon(); return }
                 if (i < 0 || i >= list.length) return
                 var dst = list[i]
-                if (moveMusic && dst.id !== Player.playerId) moveMusicTo(dst)
+                if (onRoon) Player.showRoon(false)
+                if (moveMusic && !onRoon && dst.id !== Player.playerId) moveMusicTo(dst)
                 else Player.selectPlayer(dst.isOwn ? "" : dst.id, dst.name)
             }, Tr.t("player.keepPlaying"), false)
+        })
+    }
+
+    // Roon picked in the player picker: resume what its zone has queued. With
+    // nothing queued there is nothing to resume: say where to start from.
+    function pickRoon() {
+        Api.get(Api.apiBase + "/roon/now", function(ok, d) {
+            if (!ok || !d || !d.linked) { toast.show(Tr.t("player.roonUnavailable")); return }
+            if (!d.title && d.state === "stop") { toast.show(Tr.t("player.roonNothingQueued")); return }
+            Player.showRoon(true)
         })
     }
 
@@ -419,7 +472,7 @@ Item {
         case "playPause": if (!changerTakesPlay()) Player.togglePlay(); return
         case "play": if (!changerTakesPlay()) Player.play(true); return
         case "pause": Player.play(false); return
-        case "stop": Player.cmd(["stop"]); return
+        case "stop": Player.stopPlayback(); return
         case "next": skipTrack(1); return
         case "prev": skipTrack(-1); return
         case "forward": Player.seek(Player.elapsed + 30); return
@@ -628,6 +681,10 @@ Item {
         blocked: wizard.active || screensaver.covering || dialogs.active || vk.active || ota.active || cdrip.open
                  || tutorial.active || remoteTour.active || remotePair.active || app.tutorialPending
         onTourWanted: (m) => app.startRemoteTour(m)
+    }
+    // the Christmas fireplace scene, announced once a season
+    SeasonNotice {
+        blocked: wizard.active || screensaver.covering || app.busyOverlay || app.tutorialPending
     }
     // "add a remote", from Settings → Remote control
     RemotePairWizard { id: remotePair; anchors.fill: parent }

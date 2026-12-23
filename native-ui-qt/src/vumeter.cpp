@@ -16,7 +16,7 @@ VuMeter::VuMeter(QObject *parent) : QObject(parent), m_k(SPRING_K), m_c(SPRING_C
         m_sock.write("GET / HTTP/1.1\r\nHost: 127.0.0.1:9001\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                      "Sec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\nSec-WebSocket-Version: 13\r\n\r\n");
     });
-    connect(&m_sock, &QTcpSocket::disconnected, this, [this]() { m_upgraded = false; emit connectedChanged(); });
+    connect(&m_sock, &QTcpSocket::disconnected, this, [this]() { m_upgraded = false; setSpectrum({}); emit connectedChanged(); });
     connect(&m_sock, &QTcpSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) { m_upgraded = false; });
     // 30 Hz: e' il tetto di fotogrammi della UI Electron (setFrameRate(30) in
     // App.jsx) e dimezza il costo del ridisegno della scena, che in Qt Quick
@@ -61,6 +61,7 @@ void VuMeter::setActive(bool a) {
         m_sock.abort();
         m_upgraded = false;
         for (int n = 0; n < 2; n++) { m_peak[n] = m_target[n] = m_committed[n] = 0; }
+        setSpectrum({});
         if (!m_sim.isActive()) { m_lastStep = m_clock.elapsed(); m_sim.start(); }   // gli aghi tornano a zero
         emit connectedChanged();
     }
@@ -97,6 +98,13 @@ void VuMeter::dropConnection(const char *why) {
     m_buf.clear();
     m_upgraded = false;
     m_sock.abort();
+    setSpectrum({});
+}
+
+void VuMeter::setSpectrum(const QVariantList &s) {
+    if (s == m_spectrum) return;
+    m_spectrum = s;
+    emit spectrumChanged();
 }
 
 void VuMeter::onRead() {
@@ -132,6 +140,7 @@ void VuMeter::onRead() {
             double l = maxArray(m.value("levels_l")), r = maxArray(m.value("levels_r"));
             if (l >= 0) m_peak[0] = l;
             if (r >= 0) m_peak[1] = r;
+            setSpectrum(m.value("spectrum").toList());     // absent -> empty
         } else if (opcode == 0x9) pong(payload);
         else if (opcode == 0x8) { m_sock.abort(); m_buf.clear(); return; }
         off += need;

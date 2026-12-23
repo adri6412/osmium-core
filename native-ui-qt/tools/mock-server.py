@@ -19,6 +19,12 @@ STATE = {
     "audio": "hw:CARD=DAC,DEV=0", "shell_user": "", "pldir": "/srv/music/playlist", "skin": "osmium", "fmt": {"state": "idle"},
     "install": {"state": "idle"}, "cd": {"no_disc": True}, "cdrip": {"state": "idle"},
     "bt_remotes": {"available": True, "supported": True, "adapter": True, "remotes": [], "found": []},
+    # Roon Bridge switch: "since" is when the fake download began
+    "roon": {"enabled": False, "installed": False, "since": 0.0},
+    # the Roon extension: paired from the start with HIFI_MOCK_ROON=1, the
+    # zone chosen; `cur` is the browse cursor (one node per level)
+    "roon_link": {"zone": "out-1" if os.environ.get("HIFI_MOCK_ROON") else "", "cur": [""], "now": None,
+                  "volume": 40, "muted": False, "shuffle": False, "repeat": "off"},
     # Settings → Audio (squeezelite model) and Audio zones; MOCK_ZONES=0 starts with none
     "sq": {"dsd": "auto", "dsd_delay_ms": 0, "max_rate": 0, "volume": "software", "mixer": "", "alsa_buffer": 100,
            "alsa_periods": 3, "stream_buffer": 3072, "realtime": False, "extra": "", "pcm2dsd": "off",
@@ -72,7 +78,8 @@ T0 = time.time()
 #                            HIFI_ANIM_STORE_DIR / HIFI_ANIM_STORE_STATE_DIR
 #                            (the kiosk in the chroot must see the same
 #                            folder as its /var/lib/hifi-player/anim-scenes)
-NP_ANIMATIONS = ("none", "cd", "cdfront", "changer", "vinyl", "cassette")
+# the seasonal fireplace is always on offer here, and announced every run
+NP_ANIMATIONS = ("none", "cd", "cdfront", "changer", "vinyl", "cassette", "fireplace")
 VU_API = None
 if os.environ.get("MOCK_VU_STORE"):
     sys.path.insert(0, os.path.join(HERE, "..", ".."))
@@ -286,7 +293,14 @@ def rpc(player, params):
             STATE["mode"] = "play"
             print("mock: playlist play", params[2:], flush=True)
     elif cmd == "musicartistinfo":
-        r = {"lyrics": "Meet you all the way<br>Rosanna, yeah<br><br>All I wanna do when I wake up in the morning<br>is see your eyes<br>" * 8}
+        if "timestamps:1" in params and STATE.get("lyrics_synced", True):
+            # LRC, one line every 4 s with an instrumental gap, as MusicArtistInfo
+            # returns it when the client asks for the timestamps
+            words = ["Meet you all the way", "Rosanna, yeah", "", "All I wanna do when I wake up in the morning", "is see your eyes"]
+            r = {"lyrics": "\n".join("[%02d:%02d.%02d] %s" % (t // 60, t % 60, 50, words[i % len(words)])
+                                      for i, t in enumerate(range(4, 240, 4)))}
+        else:
+            r = {"lyrics": "Meet you all the way<br>Rosanna, yeah<br><br>All I wanna do when I wake up in the morning<br>is see your eyes<br>" * 8}
     elif cmd == "artists":
         def arg(k): return next((p[len(k):] for p in params if isinstance(p, str) and p.startswith(k)), None)
         names = ARTISTS[-4:] if any(p == "role_id:COMPOSER" for p in params) else ARTISTS
@@ -602,6 +616,139 @@ def mock_rec_list():
             "last_run": None if state == "never_run" else {"started": time.time() - 4000, "finished": time.time() - 3700, "outcome": "ok", "mode": "model"},
             "available": True, "items": items, "scheduled": True}
 
+def mock_roon_status():
+    """Roon Bridge switch: the first activation "downloads" for 6 seconds."""
+    r = STATE["roon"]; pct = 0; installing = False
+    if r["enabled"] and not r["installed"]:
+        pct = int((time.time() - r["since"]) / 6.0 * 100)
+        if pct >= 100: r["installed"] = True
+        else: installing = True
+    on = r["enabled"] and r["installed"]
+    k = STATE["roon_link"]
+    zones = [{"id": "out-1", "name": "Osmium"}, {"id": "out-2", "name": "Kitchen"}] if on else []
+    return {"available": True, "enabled": r["enabled"], "installed": r["installed"],
+            "running": on, "version": "2.71 (build 1683)" if r["installed"] else "",
+            "installing": installing, "progress": pct if installing else 0, "error": "", "dsp_on": False,
+            "library": True,
+            "link": {"connected": on, "found": on, "waiting": False, "core": "Roon Server (mock)" if on else "",
+                     "zones": zones, "zone": k["zone"] if on else "",
+                     "zone_name": {"out-1": "Osmium", "out-2": "Kitchen"}.get(k["zone"], "") if on else ""}}
+
+def _roon_on():
+    r = STATE["roon"]
+    return bool(os.environ.get("HIFI_MOCK_ROON")) or (r["enabled"] and r["installed"])
+
+_ROON_IMG = "http://127.0.0.1:9000/api/image/%s?scale=fit&width=300&height=300"
+
+def _roon_node(key):
+    """(title, rows) of a node of the fake Roon library. Keys are paths."""
+    def row(title, key, kind="list", sub="", img=False):
+        return {"title": title, "subtitle": sub, "image": _ROON_IMG % key.replace("/", "-") if img else "", "key": key, "kind": kind}
+    if key == "":
+        return "Explore", [row("Library", "lib"), row("Playlists", "pl"), row("Internet Radio", "radio"), row("Genres", "genres")]
+    if key == "lib":
+        return "Library", [row("Artists", "lib/artists"), row("Albums", "lib/albums"), row("Tracks", "lib/tracks"), row("Composers", "lib/composers")]
+    if key == "lib/albums":
+        return "Albums", [row("Album %03d" % i, "lib/albums/%d" % i, sub="Artist %d" % (i % 17), img=True) for i in range(1, 231)]
+    if key.startswith("lib/albums/"):
+        n = key.rsplit("/", 1)[1]
+        return "Album %03d" % int(n), [row("Play Album", key + "/play", "action")] + [
+            row("%d. Track %d" % (i, i), key + "/t%d" % i, "action", sub="Artist %s" % n) for i in range(1, 11)]
+    if key == "pl":
+        return "Playlists", [row("Evening jazz", "pl/1", sub="42 tracks", img=True), row("Morning", "pl/2", sub="18 tracks", img=True)]
+    if key == "lib/tracks":
+        return "Tracks", [row("Track %d" % i, "lib/tracks/%d" % i, "action", sub="Artist %d" % (i % 9)) for i in range(1, 41)]
+    return key.rsplit("/", 1)[-1].title(), []
+
+_ROON_LISTS = []        # the lists handed out: their id is the position + 1
+
+def _roon_walk(path):
+    """The key of the row a path (row names from the top) leads to, or None."""
+    key = ""
+    for step in path or []:
+        name = step[0] if isinstance(step, (list, tuple)) else step
+        hit = next((r for r in _roon_node(key)[1] if r["title"] == name), None)
+        if hit is None: return None
+        key = hit["key"]
+    return key
+
+def _roon_path(key):
+    """The row names that lead to a node, as the real service hands them out."""
+    out = []; parts = key.split("/") if key else []
+    for i in range(len(parts)):
+        up, me = "/".join(parts[:i]), "/".join(parts[:i + 1])
+        hit = next((r for r in _roon_node(up)[1] if r["key"] == me), None)
+        if hit is None: break
+        out.append([hit["title"], hit["subtitle"]])
+    return out
+
+def mock_roon_browse(key, level, offset, lst=0, path=None):
+    k = STATE["roon_link"]
+    if not _roon_on(): return {"ok": False, "success": False, "code": "roon.offline", "message": "Roon Server not reachable"}
+    if not k["zone"]: return {"ok": False, "success": False, "code": "roon.noZone", "message": "Choose the Osmium zone in Settings → Roon"}
+    level = int(level or 0)
+    if path is not None:
+        at = _roon_walk(path)
+        if at is None: return {"ok": False, "success": False, "code": "roon.stale", "message": "The Roon list has changed"}
+        k["cur"] = [""] + ["/".join(at.split("/")[:i + 1]) for i in range(len(at.split("/")))] if at else [""]
+    elif lst and 0 < int(lst) <= len(_ROON_LISTS):
+        at = _ROON_LISTS[int(lst) - 1]
+        k["cur"] = [""] + ["/".join(at.split("/")[:i + 1]) for i in range(len(at.split("/")))] if at else [""]
+    else:
+        if level >= len(k["cur"]): return {"ok": False, "success": False, "code": "roon.stale", "message": "The Roon list has changed"}
+        if key: k["cur"] = k["cur"][:level + 1] + [key]
+        else: k["cur"] = k["cur"][:level + 1]
+    here = k["cur"][-1]
+    title, rows = _roon_node(here)
+    rows = [dict(r, kind="play" if r["kind"] == "action" else r["kind"]) for r in rows]
+    offset = int(offset or 0)
+    if here not in _ROON_LISTS: _ROON_LISTS.append(here)
+    album = here.startswith("lib/albums/")
+    return {"ok": True, "title": title, "subtitle": "Artist %d" % (int(here.rsplit("/", 1)[1]) % 17) if album else "",
+            "image": _ROON_IMG.replace("300", "600") % here.replace("/", "-") if album else "",
+            "level": len(k["cur"]) - 1, "total": len(rows), "offset": offset, "items": rows[offset:offset + 100],
+            "list": _ROON_LISTS.index(here) + 1, "path": _roon_path(here), "album": album and offset == 0}
+
+def mock_roon_play(key, path=None, action="play"):
+    k = STATE["roon_link"]
+    if path: key = _roon_walk(path) or ""
+    print("mock: roon play", action, key, flush=True)
+    if not _roon_on() or not key: return {"ok": False, "success": False, "code": "roon.notPlayable", "message": "This cannot be played"}
+    if action in ("queue", "next") and k["now"]: return {"ok": True, "success": True}
+    album = key.split("/")[2] if key.startswith("lib/albums/") else "1"
+    last = key.rsplit("/", 1)[-1]
+    title = "Track %s" % last[1:] if last.startswith("t") and last[1:].isdigit() else "Track 1"
+    k["now"] = {"title": title, "artist": "Artist %s" % album, "album": "Album %03d" % int(album) if album.isdigit() else album, "key": key,
+                "started": time.time(), "at": 0.0, "state": "play", "duration": 245}
+    STATE["mode"] = "pause" if STATE.get("mode") == "play" else STATE.get("mode")      # the arbiter pauses Lyrion
+    return {"ok": True, "success": True}
+
+def mock_roon_now():
+    k = STATE["roon_link"]; n = k["now"]
+    out = {"active": False, "linked": _roon_on() and bool(k["zone"]), "state": "stop", "title": "", "artist": "", "album": "",
+           "image": "", "elapsed": 0, "duration": 0, "volume": k["volume"], "muted": k["muted"],
+           "can_seek": True, "can_prev": True, "can_next": True, "shuffle": k["shuffle"], "repeat": k["repeat"]}
+    if n and out["linked"]:
+        el = n["at"] + (time.time() - n["started"] if n["state"] == "play" else 0)
+        out.update(active=n["state"] != "stop", state=n["state"], title=n["title"], artist=n["artist"], album=n["album"],
+                   image=_ROON_IMG.replace("300", "600") % "now", elapsed=int(el % n["duration"]), duration=n["duration"])
+    return out
+
+def mock_roon_control(action, value):
+    k = STATE["roon_link"]; n = k["now"]
+    if action in ("play", "pause", "stop") and n:
+        if n["state"] == "play": n["at"] += time.time() - n["started"]
+        n["started"] = time.time(); n["state"] = action
+    elif action == "seek" and n: n["at"] = float(value or 0); n["started"] = time.time()
+    elif action in ("next", "previous") and n:
+        n["title"] = "Track %d" % random.randint(1, 10); n["at"] = 0.0; n["started"] = time.time()
+    elif action == "volume": k["volume"] = int(value or 0)
+    elif action == "mute": k["muted"] = bool(value)
+    elif action == "shuffle": k["shuffle"] = bool(value)
+    elif action == "repeat": k["repeat"] = str(value)
+    return {"ok": True, "success": True}
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _json(self, obj, code=200):
@@ -616,11 +763,15 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); port = self.server.server_address[1]
         if port == 9000:
-            if u.path.startswith("/music/"): return self._file(COVER, "image/jpeg")
+            if u.path.startswith("/music/") or u.path.startswith("/api/image/"): return self._file(COVER, "image/jpeg")
             if u.path.startswith("/plugins/"): return self._file(COVER, "image/png")
             return self._json({"ok": True})
         if port == 8000 and u.path == "/bt_remotes":
             return self._json(STATE["bt_remotes"])
+        if port == 8000 and u.path == "/roon/status":
+            return self._json(mock_roon_status())
+        if port == 8000 and u.path == "/roon/now":
+            return self._json(mock_roon_now())
         if port == 8000 and u.path in ("/anim_store", "/nowplaying_animation"):
             if ANIM_API is not None:
                 if u.path == "/anim_store":
@@ -643,7 +794,9 @@ class H(BaseHTTPRequestHandler):
         if port == 8000:
             table = {
                 "/vu_meter": {"enabled": STATE["vu"]}, "/nowplaying_autoexpand": {"seconds": STATE["autoexpand"]},
-                "/nowplaying_animation": {"animation": STATE["np_animation"], "choices": list(NP_ANIMATIONS)},
+                "/nowplaying_animation": {"animation": STATE["np_animation"], "choices": list(NP_ANIMATIONS),
+                                          "seasonal": [{"id": "fireplace", "name": {"en": "Fireplace", "it": "Caminetto"}}],
+                                          "season": {"announce": True, "season": 2026}},
                 "/vu_style": {"style": STATE["vu_style"], "styles": [{"id": "classic", "name": {"en": "Classic", "it": "Classico"}},
                                                                   {"id": "modulometer", "name": {"en": "Modulometer", "it": "Modulometro"}},
                                                                   {"id": "amber", "name": {"en": "Amber", "it": "Ambra"}},
@@ -772,6 +925,20 @@ class H(BaseHTTPRequestHandler):
                   "/vu_store/remove": lambda: VU_API.vu_store_remove(data.get("id")), "/vu_store/seen": lambda: VU_API.vu_store_mark_seen(),
                   "/vu_style": lambda: VU_API.set_vu_style(data.get("style"))}.get(u.path)
             if fn: return self._json(fn())
+        if port == 8000 and u.path == "/roon/browse":
+            return self._json(mock_roon_browse(data.get("key") or "", data.get("level"), data.get("offset"), data.get("list"), data.get("path")))
+        if port == 8000 and u.path == "/roon/play":
+            return self._json(mock_roon_play(data.get("key") or "", data.get("path"), data.get("action") or "play"))
+        if port == 8000 and u.path == "/roon/control":
+            return self._json(mock_roon_control(data.get("action"), data.get("value")))
+        if port == 8000 and u.path == "/roon/zone":
+            STATE["roon_link"]["zone"] = str(data.get("zone") or "")
+            return self._json(dict(mock_roon_status(), success=True))
+        if port == 8000 and u.path == "/roon/enable":
+            r = STATE["roon"]; r["enabled"] = bool(data.get("enabled"))
+            if r["enabled"] and not r["installed"]: r["since"] = time.time()
+            st = mock_roon_status()
+            return self._json(dict(st, success=True, message="Downloading Roon Bridge" if st["installing"] else ""))
         if port == 8000 and u.path.startswith("/bt_remotes"):
             # telecomandi Bluetooth: accoppiamento finto, quanto basta a
             # guardare la sezione Telecomando delle impostazioni
@@ -955,6 +1122,9 @@ class H(BaseHTTPRequestHandler):
                     META["settings"]["location"] = where
                 return self._json(meta_settings())
             if u.path == "/api/meta/cache/clear": META["seen"].clear(); return self._json({"ok": True})
+            if u.path == "/api/meta/album/external":         # an album that is not in the library (Roon)
+                print("mock: meta external", data.get("title"), len(data.get("tracks") or []), flush=True)
+                return self._json(*meta_get("/api/meta/album", {"album_id": ["454"]}))
             if u.path == "/api/meta/album/pin":
                 print("mock: meta pin", data, flush=True)
                 META["seen"].discard("album-%s" % data.get("album_id")); return self._json({"status": "pending"})
@@ -1069,8 +1239,17 @@ async def vu_client(reader, writer):
                 r = max(0, min(100, 55 + 42 * math.sin(t / 0.23 + 1.1) + random.uniform(-12, 12)))
             else:
                 l = r = 0
-            payload = json.dumps({"levels_l": [l], "levels_r": [r]}).encode()
-            writer.write(b"\x81" + bytes([len(payload)]) + payload)
+            # 16 bands: a bump sweeping up and down the spectrum, on a tilt
+            c = 7.5 + 6.5 * math.sin(t / 0.9)
+            spec = [int(max(0, min(100, (l + r) / 2 * (0.25 + 0.75 * math.exp(-((i - c) / 2.5) ** 2))
+                                   * (1 - i / 40) + random.uniform(-6, 6))))
+                    for i in range(16)] if STATE["mode"] == "play" else None
+            frame = {"levels_l": [round(l, 1)], "levels_r": [round(r, 1)]}
+            if spec:
+                frame["spectrum"] = spec
+            payload = json.dumps(frame).encode()
+            n = len(payload)        # < 126: one length byte; else 126 + 16 bits
+            writer.write(b"\x81" + (bytes([n]) if n < 126 else b"\x7e" + n.to_bytes(2, "big")) + payload)
             await writer.drain()
             await asyncio.sleep(0.05); t += 0.05
     except (ConnectionError, asyncio.CancelledError):

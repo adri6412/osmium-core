@@ -253,10 +253,10 @@ function openImport(p) { adding.value = false; importing.value = p; }
         <div class="tx"><b>{{ cur.rip ? lt('I CD rippati finiscono qui', 'Ripped CDs go here') : lt('I CD rippati finiscono altrove', 'Ripped CDs go elsewhere') }}</b><span>{{ (m.cd && m.cd.target) || lt('cartella predefinita', 'default folder') }}</span></div>
         <button v-if="cur.ok && cur.rw" class="ghost2 sm" @click="ripHere(cur)">{{ cur.rip ? lt('Cambia cartella', 'Change folder') : lt('Salvali qui', 'Keep them here') }}</button>
       </div>
-      <div v-if="cur.group === 'net'" class="ms-row" :class="{ on: cur.rw }">
+      <div v-if="cur.group === 'net' || isDiskPlace(cur)" class="ms-row" :class="{ on: cur.rw }">
         <span class="ug"><Icon name="pencil" :size="15" /></span>
-        <div class="tx"><b>{{ cur.rw ? lt('Si può scrivere', 'Writable') : lt('Sola lettura', 'Read only') }}</b><span>{{ lt('Vale dal prossimo riavvio.', 'Takes effect at the next restart.') }}</span></div>
-        <button class="ghost2 sm" @click="run(api.sourcesSetRw(cur.src.id, !cur.rw), lt('Vale dal prossimo riavvio', 'Takes effect at the next restart'))">{{ cur.rw ? lt('Rendi sola lettura', 'Make read only') : lt('Rendi scrivibile', 'Make writable') }}</button>
+        <div class="tx"><b>{{ cur.rw ? lt('Si può scrivere', 'Writable') : lt('Sola lettura', 'Read only') }}</b><span>{{ isDiskPlace(cur) ? lt('In sola lettura la libreria è protetta da modifiche accidentali, anche via rete.', 'When read only, the library is protected from accidental changes, over the network too.') : lt('Vale dal prossimo riavvio.', 'Takes effect at the next restart.') }}</span></div>
+        <button class="ghost2 sm" @click="run(api.sourcesSetRw(cur.src.id, !cur.rw), isDiskPlace(cur) ? (cur.rw ? lt('Ora è in sola lettura', 'Now read only') : lt('Ora si può scrivere', 'Now writable')) : lt('Vale dal prossimo riavvio', 'Takes effect at the next restart'))">{{ cur.rw ? lt('Rendi sola lettura', 'Make read only') : lt('Rendi scrivibile', 'Make writable') }}</button>
       </div>
       <div class="ms-foot">
         <button class="go" :disabled="!cur.ok" @click="browse(cur)"><Icon name="folder-open" :size="15" />{{ lt('Sfoglia i file', 'Browse the files') }}</button>

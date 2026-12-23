@@ -160,6 +160,7 @@ Item {
         { id: "zones", icon: "usb", key: "settings.sections.zones" },
         { id: "btSpeakers", icon: "bluetooth", key: "settings.sections.btSpeakers" },
         { id: "extPlayers", icon: "speaker", key: "settings.sections.extPlayers" },
+        { id: "roon", icon: "music", key: "settings.sections.roon" },
         { id: "remote", icon: "remote", key: "settings.sections.remote" },
         { id: "playback", icon: "sliders", key: "settings.sections.playback" },
         { id: "vuMeters", icon: "audio-lines", key: "settings.sections.vuMeters" },
@@ -197,7 +198,7 @@ Item {
     onGrpChanged: page.contentY = 0                         // a different grid starts at its top
     readonly property var groups: [
         { id: "music", icon: "library", secs: ["library", "sources", "cdRip", "playback", "multiroom", "alarm", "recommend"] },
-        { id: "sound", icon: "volume-2", secs: ["audio", "audioAdvanced", "zones", "btSpeakers", "extPlayers"] },
+        { id: "sound", icon: "volume-2", secs: ["audio", "audioAdvanced", "zones", "btSpeakers", "extPlayers", "roon"] },
         { id: "look", icon: "monitor", secs: ["language", "uiMotion", "vuMeters", "animations", "uiResolution", "uiScreens", "uiRefresh", "displayMode", "pointer"] },
         { id: "control", icon: "remote", secs: ["remote", "webRemote", "webRemoteIos"] },
         { id: "network", icon: "wifi", secs: ["network", "ssh"] },
@@ -255,6 +256,7 @@ Item {
         property var screens: []; property string screensPref: "mirror"     // "mirror" | "only:<output>"
         property string timezone: ""
         property bool vuMeter: true; property int autoexpand: 0; property bool playerEnabled: true
+        property var roon: ({})                                 // /roon/status: Roon Bridge switch and its download
         // Bluetooth speakers (api_server /bt_speakers). btSpeakers are the ones
         // set up as players, btFound whatever else the last search saw.
         property bool btAvailable: false; property bool btEnabled: false; property bool btAdapter: false; property bool btAdapterPresent: false
@@ -270,6 +272,7 @@ Item {
         // are the animations downloaded from it, offered next to the built-in ones
         property var animStore: ({ animations: [], checking: false, busy: false, error: null, loaded: false })
         property int animStoreNew: 0
+        property var seasonalAnims: []                              // [{id, name}], empty out of season
         property var storeAnims: []                                 // [{id, name:{en,it}, scene}]
         property string otaChannel: "prod"; property var otaChannels: ["prod", "dev"]
         property string audioCur: ""; property var audio: []          // [{id,name,dsd}]
@@ -505,10 +508,11 @@ Item {
             get(api("/pointer_status"), function(d) { pointerEnabled = d.enabled !== false; pointerAvailable = d.available !== false })
             get(api("/vu_meter"), function(d) { vuMeter = d.enabled !== false })
             get(api("/vu_style"), function(d) { vuStyles = d.styles || [] })
-            get(api("/nowplaying_animation"), function(d) { npAnimation = str(d, "animation", "none"); storeAnims = d.store || [] })
+            get(api("/nowplaying_animation"), function(d) { npAnimation = str(d, "animation", "none"); storeAnims = d.store || []; seasonalAnims = d.seasonal || [] })
             get(api("/anim_store?summary=1"), function(d) { animStoreNew = Number(d.new || 0) + Number(d.updates || 0) })
             get(api("/vu_store?summary=1"), function(d) { vuStoreNew = Number(d.new || 0) + Number(d.updates || 0) })
             get(api("/player_enabled"), function(d) { playerEnabled = d.enabled !== false })
+            get(api("/roon/status"), function(d) { roon = d })
             get(api("/ui_refresh"), function(d) { uiRefreshSupported = !!d.supported; uiRefresh = str(d, "mode", "native") })
             get(api("/nowplaying_autoexpand"), function(d) { autoexpand = Number(d.seconds || 0) })
             get(api("/display_mode"), function(d) { displayMode = str(d, "mode", "gui") })
@@ -728,6 +732,15 @@ Item {
         })
     }
     Timer { id: reloadLater; interval: 400; onTriggered: cfg.load() }
+    // the Roon Bridge download and its first start: follow them while the page is open
+    Timer {
+        interval: 1500; repeat: true
+        running: root.visible && root.active >= 0 && root.secs[root.active].id === "roon"
+                 && (!!cfg.roon.installing || (!!cfg.roon.enabled && !cfg.roon.running)
+                     // the extension waiting to be enabled in Roon, or the zone list still empty
+                     || (!!cfg.roon.enabled && !!cfg.roon.library && !((cfg.roon.link || {}).connected && (cfg.roon.link || {}).zone)))
+        onTriggered: Api.get(cfg.api("/roon/status"), function(ok, d) { if (ok && d) { cfg.roon = d; root.rebuild() } }, 5000)
+    }
     // while Lyrion scans, the Library rows follow it (only with that section open)
     Timer { interval: 2000; repeat: true; running: root.visible && cfg.lib.scanning && root.active >= 0 && root.secs[root.active].id === "multiroom"; onTriggered: cfg.loadLibrary() }
     function fmtDuration(sec) {
@@ -1177,6 +1190,7 @@ Item {
             case "audioAdvanced": secAudioAdvanced(); break
             case "zones": secZones(); break
             case "extPlayers": secExternal(); break
+            case "roon": secRoon(); break
             case "playback": secPlayback(); break
             case "vuMeters": secVuMeters(); break
             case "animations": secAnimations(); break
@@ -1223,6 +1237,7 @@ Item {
         r = option("Italiano", "", "it", cur === "it", "lang"); r.hh = 52; r.icon = "check"
         r = option("Deutsch", "", "de", cur === "de", "lang"); r.hh = 52; r.icon = "check"
         r = option("Français", "", "fr", cur === "fr", "lang"); r.hh = 52; r.icon = "check"
+        r = option("Čeština", "", "cs", cur === "cs", "lang"); r.hh = 52; r.icon = "check"
     }
     // Every folder is picked in FolderChooser.qml (the File page's look): the
     // row here only opens it, with what to do with the folder decided by
@@ -1556,6 +1571,8 @@ Item {
         if (dsdOk && !tooSlow) tc.push(cell(Tr.t("settings.convert.dsd"), pre + "dsd", top === "dsd", "conv_top", { hh: 44 }))
         grid(tc)
         help("settings.convert.help", 12)
+        // Roon does its own upsampling / DSD: nothing chosen here reaches its stream
+        if (cfg.roon && cfg.roon.enabled && !external) note(Tr.t("settings.roon.convertNote"), "dark", "info", 12)
         if (dsdOk && tooSlow && top !== "dsd") note(Tr.t("settings.pcm2dsd.tooSlow"), "dark", "info")
         else if (!dsdOk && caps.why === "noServerTools" && top !== "dsd") note(Tr.t("settings.pcm2dsd.why.noServerTools"), "dark", "info")
 
@@ -1901,10 +1918,12 @@ Item {
             note(Tr.t("settings.animations.vuOn"), "dark")
             action(Tr.t("settings.animations.turnOffVu"), "anim_vu_off", "accent")
         } else {
-            // the built-in scenes, then the ones downloaded from the store
+            // the built-in scenes, the seasonal ones on offer, then the store ones
             var kinds = ["none", "cd", "cdfront", "changer", "vinyl", "cassette"].map(function(k) {
                 return { id: k, label: Tr.t("settings.animations." + k) }
             })
+            for (var q = 0; q < cfg.seasonalAnims.length; q++)
+                kinds.push({ id: cfg.seasonalAnims[q].id, label: Tr.t("settings.animations." + cfg.seasonalAnims[q].id) })
             for (var s = 0; s < cfg.storeAnims.length; s++) {
                 var nm = cfg.storeAnims[s].name || {}
                 kinds.push({ id: cfg.storeAnims[s].id, label: String(nm[lang] || nm.en || cfg.storeAnims[s].id) })
@@ -2420,6 +2439,41 @@ Item {
         code("https://apps.apple.com/app/lyrplay/id6746776736")
         help("settings.webRemoteIos.disclaimer", 11).center = true
     }
+    // Roon Bridge: the unit shows up in Roon as an audio zone. Not in the image:
+    // the first activation downloads it from Roon (progress polled by roonPoll).
+    function secRoon() {
+        var r = cfg.roon
+        help("settings.roon.help")
+        if (r.available === false) { note(Tr.t("settings.roon.unavailable"), "amber", "info", 12); return }
+        var sub = r.installing ? Tr.tf("settings.roon.downloading", "pct", Number(r.progress || 0))
+                : (r.enabled && r.running) ? Tr.t("settings.roon.running")
+                : (r.enabled ? Tr.t("settings.roon.starting") : "")
+        var t = toggle(Tr.t(r.enabled ? "settings.roon.enabled" : "settings.roon.disabled"), sub, !!r.enabled, "roon")
+        t.dim = !!r.installing
+        if (r.dsp_on && !r.enabled) note(Tr.t("settings.roon.dspOn"), "amber", "info", 12)
+        if (r.error) note(Tr.t("settings.roon.failed"), "amber", "shield-alert", 12)
+        if (r.enabled && r.running) help("settings.roon.howTo", 12)
+        // the Roon library on this screen: our extension, to be enabled once
+        // in Roon, and the zone that is this unit (asked, never guessed)
+        var k = r.link || {}
+        if (r.enabled && r.running && r.library) {
+            sep()
+            label("settings.roon.libraryTitle")
+            if (!k.connected) {
+                note(Tr.t(k.waiting ? "settings.roon.extAuthorize" : "settings.roon.extSearching"), "amber", "info", 12)
+            } else {
+                info(Tr.t("settings.roon.server"), k.core || "Roon")
+                help("settings.roon.zoneHelp", 12)
+                var zs = k.zones || []
+                if (!zs.length) note(Tr.t("settings.roon.zoneNone"), "amber", "info", 12)
+                for (var i = 0; i < zs.length; i++) option(zs[i].name, "", zs[i].id, zs[i].id === k.zone, "roon_zone")
+            }
+            sep()
+        }
+        help("settings.roon.oneAtATime", 12)
+        if (r.version) info(Tr.t("settings.roon.version"), r.version)
+        help("settings.roon.download", 11)
+    }
     function secSsh() {
         help("settings.ssh.help")
         note(Tr.t("settings.ssh.warning"), "amber", "shield-alert", 12)
@@ -2816,6 +2870,18 @@ Item {
             Sys.setConf("ui-language", arg)
             break
         case "ssh": post(A("/ssh_set"), { enable: !row.on }); cfg.sshEnabled = !row.on; break
+        case "roon":
+            if (cfg.roon.installing) break
+            post(A("/roon/enable"), { enabled: !row.on }, function(ok, d) {
+                if (d && d.success === false && d.message && Ui.toast) Ui.toast.say("info", d.message)
+            })
+            break
+        case "roon_zone":
+            post(A("/roon/zone"), { zone: arg }, function(ok, d) {
+                if (d && d.success === false && d.message && Ui.toast) Ui.toast.say("info", d.message)
+                Api.get(cfg.api("/roon/status"), function(ok2, d2) { if (ok2 && d2) { cfg.roon = d2; root.rebuild() } }, 5000)
+            })
+            break
         case "pointer": post(A("/pointer_set"), { enable: !row.on }); cfg.pointerEnabled = !row.on; Sys.pointerEnabled = cfg.pointerEnabled; break
         case "tw_gov": if ((cfg.tweaks.conf || {}).cpu_governor !== arg) twSet({ cpu_governor: arg }); break
         case "tw_mit": if ((cfg.tweaks.conf || {}).cpu_mitigations !== arg) twSet({ cpu_mitigations: arg }); break

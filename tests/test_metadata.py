@@ -991,6 +991,39 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(app['albums'][0]['album_id'], 64)
         self.assertIn({'group': 'performer', 'role': 'instrument', 'attr': 'piano'}, app['albums'][0]['roles'])
 
+    def test_external_album_is_matched_by_its_track_titles(self):
+        # an album of Roon's: title, artist and track titles, no lengths, not in Lyrion
+        tracks = [{'title': t['title'], 'n': t['n'], 'disc': 1} for t in self.lyrion.tracks]
+        first = self.svc.album_external('Beethoven: Moonlight Sonata', 'Vladimir Ashkenazy', tracks, 'it')
+        self.assertEqual(first['status'], 'pending')
+        self.drain()
+        out = self.svc.album_external('Beethoven: Moonlight Sonata', 'Vladimir Ashkenazy', tracks, 'it')
+        self.assertEqual(out['status'], 'ok')
+        self.assertEqual((out['match']['mbid'], out['match']['how']), (MOONLIGHT_MBID, 'search'))
+        self.assertGreaterEqual(out['match']['score'], 75)
+        self.assertEqual(out['release']['track_count'], 9)
+        self.assertTrue(find(out['credits'], 'performer', 'instrument', 'piano'))
+        # it is not one of the library's: no index entry, not among the pianist's albums
+        self.assertEqual(self.svc.appearances('15a30428-87c4-455b-b7e8-71013237fea0')['albums'], [])
+        fp = hm.fingerprint('Beethoven: Moonlight Sonata', 'Vladimir Ashkenazy', 9)
+        self.assertIsNone(self.svc.cache.index_get('x:x' + fp[1:], 'Beethoven: Moonlight Sonata', 'Vladimir Ashkenazy'))
+        # nor does it answer for the library album of the same name
+        self.assertIsNone(self.svc.cache.get('match:' + fp))
+        self.assertEqual(self.svc.album(64)['status'], 'pending')
+
+    def test_external_album_with_other_tracks_is_no_match(self):
+        tracks = [{'title': 'Something else %d' % i, 'n': i, 'disc': 1} for i in range(1, 10)]
+        self.svc.album_external('Beethoven: Moonlight Sonata', 'Vladimir Ashkenazy', tracks)
+        self.drain()
+        out = self.svc.album_external('Beethoven: Moonlight Sonata', 'Vladimir Ashkenazy', tracks)
+        self.assertEqual(out['status'], 'nomatch')
+
+    def test_titles_score(self):
+        self.assertEqual(hm.titles_score(['So What', 'Freddie Freeloader'],
+                                         ['So What (Remastered)', 'Freddie Freeloader']), 100)
+        self.assertEqual(hm.titles_score(['So What', 'Blue in Green'], ['So What', 'All Blues']), 50)
+        self.assertIsNone(hm.titles_score(['So What'], ['So What', 'All Blues']))
+
     def test_tag_match_skips_search(self):
         self.lyrion.raw = {'MUSICBRAINZ_ALBUMID': MOONLIGHT_MBID}
         self.svc.album(64)

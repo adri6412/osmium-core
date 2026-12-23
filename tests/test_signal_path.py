@@ -249,5 +249,51 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(r['verdict'], 'bitperfect')
 
 
+class RoonTest(unittest.TestCase):
+    """While Roon plays, the stream is found by who holds it open."""
+
+    def tree(self, hdmi_hw='closed', d50s_hw='closed', hdmi_pid=None, d50s_pid=None):
+        t = Tree(d50s_hw=d50s_hw, hdmi_hw=hdmi_hw)
+        for card, dev, pid in (('card0', 3, hdmi_pid), ('card1', 0, d50s_pid)):
+            with open(os.path.join(t.root, card, f'pcm{dev}p', 'sub0', 'status'), 'w') as f:
+                f.write('closed\n' if pid is None else f'state: RUNNING\nowner_pid   : {pid}\ntrigger_time: 1.0\n')
+        return t
+
+    def out(self, t, bridge=(700,)):
+        return lambda: sp.roon_output(t.root, owner_fn=lambda pid: pid in bridge)
+
+    def test_finds_the_stream_the_bridge_holds(self):
+        t = self.tree(hdmi_hw=hw('S32_LE', 48000), hdmi_pid=700)
+        self.assertEqual(self.out(t)(), ('hw:0,3', {'format': 'S32_LE', 'rate': 48000, 'channels': 2}))
+        self.assertEqual(sp.roon_format(self.out(t)), {'kind': 'pcm', 'bits': 32, 'rate': 48000, 'dsd': ''})
+
+    def test_someone_elses_stream_is_not_roons(self):
+        # squeezelite on the D50s, the Bridge idle
+        t = self.tree(d50s_hw=hw('S24_3LE', 96000), d50s_pid=41)
+        self.assertEqual(self.out(t)(), (None, None))
+        self.assertIsNone(sp.roon_format(self.out(t)))
+
+    def test_native_dsd(self):
+        t = self.tree(d50s_hw=hw('DSD_U32_BE', 88200), d50s_pid=700)
+        self.assertEqual(sp.roon_format(self.out(t)),
+                         {'kind': 'dsd', 'bits': 1, 'rate': 2822400, 'dsd': 'DSD64'})
+
+    def test_the_path_is_never_called_bit_perfect(self):
+        t = self.tree(hdmi_hw=hw('S32_LE', 48000), hdmi_pid=700)
+        d = sp.describe_roon({'core': 'nuc', 'zone_name': 'Osmium'}, {'volume': 21},
+                             out_fn=self.out(t), card_fn=lambda dev: sp.card_info(dev, t.root))
+        self.assertEqual(d['verdict'], 'roon')
+        self.assertEqual((d['server'], d['zone'], d['volume']), ('nuc', 'Osmium', 'roon'))
+        self.assertEqual(d['dac']['kind'], 'hdmi')
+        self.assertEqual(d['hw']['rate'], 48000)
+
+    def test_idle_and_fixed_volume(self):
+        t = self.tree()
+        d = sp.describe_roon({}, {'volume': None}, out_fn=self.out(t),
+                             card_fn=lambda dev: sp.card_info(dev, t.root))
+        self.assertEqual((d['verdict'], d['hw'], d['volume']), ('idle', None, 'fixed'))
+        self.assertEqual(d['dac']['kind'], 'unknown')
+
+
 if __name__ == '__main__':
     unittest.main()

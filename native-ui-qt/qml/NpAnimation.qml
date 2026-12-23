@@ -32,7 +32,8 @@ Item {
     property bool changerSparse: false
     readonly property Item scene: loader.item
 
-    readonly property var builtin: ({ cd: "AnimCd.qml", cdfront: "AnimCdFront.qml", changer: "AnimChanger.qml", vinyl: "AnimVinyl.qml", cassette: "AnimCassette.qml" })
+    readonly property var builtin: ({ cd: "AnimCd.qml", cdfront: "AnimCdFront.qml", changer: "AnimChanger.qml", vinyl: "AnimVinyl.qml", cassette: "AnimCassette.qml",
+                                    fireplace: "AnimFire.qml" })
     // a store scene: anim.json's `scene`, a flat .qml name inside its folder
     function storeScene(k) {
         if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(k)) return ""
@@ -172,6 +173,9 @@ Item {
     // running for them by NowPlaying while that scene is on screen)
     Binding { when: loader.item !== null && loader.item.levelL !== undefined; target: loader.item; property: "levelL"; value: root.live ? Vu.left : 0 }
     Binding { when: loader.item !== null && loader.item.levelR !== undefined; target: loader.item; property: "levelR"; value: root.live ? Vu.right : 0 }
+    // the frequency bands of the same audio, for a scene that draws a
+    // spectrum; empty when there are none (see Vu.spectrum)
+    Binding { when: loader.item !== null && loader.item.spectrum !== undefined; target: loader.item; property: "spectrum"; value: root.live ? Vu.spectrum : [] }
     Binding { when: root.display; target: loader.item; property: "trackIndex"; value: !root.live ? -1 : root.discCount ? root.discTrack : Player.index }
     Binding { when: root.display; target: loader.item; property: "trackTotal"; value: !root.live ? 0 : root.discCount ? root.discLen : Player.total }
     // The changer counts the tracks of the disc playing, not of the whole
@@ -222,7 +226,11 @@ Item {
     // The CD changer's DISC -/+ (value -1/+1): the first track of the album
     // before or after the one playing, in the queue; past the last one it
     // goes round to the first, like a changer's discs.
+    // Roon playing: its queue is not Lyrion's, whose albums and indexes mean
+    // nothing here (and a jump in it would start Lyrion under Roon)
+    readonly property bool roon: Player.source === "roon"
     function changeDisc(dir) {
+        if (root.roon) return
         Player.query(["status", "0", "999", "tags:l"], function(ok, r) {
             var pl = ok && r ? r.playlist_loop || [] : []
             var starts = []
@@ -257,7 +265,7 @@ Item {
     Timer { id: skipForget; interval: 4000; onTriggered: root.skipTo = -1 }
     function changerSkip(dir) {
         var al = queueAlbums, n = al.length
-        if (n === 0 || n !== Player.total || Player.index < 0 || Player.shuffle !== 0) {
+        if (root.roon || n === 0 || n !== Player.total || Player.index < 0 || Player.shuffle !== 0) {
             if (dir > 0) Player.next(); else Player.prev()
             return
         }
@@ -278,7 +286,7 @@ Item {
     // track is not known.
     readonly property bool changerLive: live && active && loadedKind === "changer" && changerDiscs === null
     property bool lastOfDisc: false
-    readonly property string curTrack: changerLive ? Player.trackId + "#" + Player.index : ""
+    readonly property string curTrack: changerLive && !roon ? Player.trackId + "#" + Player.index : ""
     onCurTrackChanged: {
         lastOfDisc = false
         if (curTrack === "" || Player.shuffle !== 0) return
@@ -374,11 +382,11 @@ Item {
                 if (!(Ui.app && Ui.app.changerTakesPlay())) Player.play(true)
             }
             else if (name === "pause") Player.play(false)
-            else if (name === "stop" || name === "eject") Player.cmd(["stop"])
+            else if (name === "stop" || name === "eject") { if (root.roon) Player.stopPlayback(); else Player.cmd(["stop"]) }
             else if (name === "volume") Player.setVolume(value.level, value.final)
             else if (name === "power") Player.cmd(["power", value ? "1" : "0"])
             else if (name === "wind") root.wind(value)
-            else if (name === "track") Player.cmd(["playlist", "index", String(value - 1)])
+            else if (name === "track") { if (!root.roon) Player.cmd(["playlist", "index", String(value - 1)]) }
             else if (name === "windStop") { root.windWait = ""; root.windToEnd = false }
             else if (name === "repeat") Player.cycleRepeat()
             else if (name === "random") Player.cycleShuffle()

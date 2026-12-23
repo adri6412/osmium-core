@@ -375,6 +375,8 @@ Item {
                         PageButton { id: playBtn; icon: "play"; filled: true; primary: true; label: Tr.t("player.page.play"); onClicked: root.play("load") }
                         PageButton { icon: "shuffle"; label: Tr.t("player.page.shuffle"); onClicked: if (root.browser) root.browser.loadShuffled("artist_id", root.artistId) }
                         PageButton { icon: "list-plus"; onClicked: root.play("add") }
+                        PageButton { icon: "radio"; visible: !!root.name
+                            onClicked: Ui.startRadio({ seed_type: "artist", artist: root.name }) }
                         PageButton { id: favBtn; icon: "heart"; filled: root.isFav; visible: root.favUrl !== ""; onClicked: root.toggleFav() }
                     }
                 }
@@ -469,7 +471,7 @@ Item {
                                 onMenu: (x, y) => {
                                     if (!root.browser) return
                                     var p = acard.mapToItem(root.browser, x, y)
-                                    root.browser.openMenu(root.browser.albumCtx(acard.albumId, acard.title, acard.favUrl), p.x, p.y)
+                                    root.browser.openMenu(root.browser.albumCtx(acard.albumId, acard.title, acard.favUrl, root.name), p.x, p.y)
                                 }
                             }
                         }

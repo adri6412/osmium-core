@@ -212,6 +212,16 @@ void LibraryModel::request(int view, const QVariant &p1, const QVariant &p2, con
     // random, search results); the alphabetical views sort here
     m_serverOrder = view == NewMusic || view == Search || (view == Albums && s2.contains("sort:"));
     if (view != Recommended) m_info.clear();
+    m_pluginTrackList = false;
+    // Roon is not a Lyrion plugin, but it is browsed like one: same view, the
+    // command is "roon" and the item is "<level>|<key>" of Roon's own browse
+    // cursor (empty = the top of the library). The rows come from our API.
+    if (view == PluginItems && s1 == QLatin1String("roon")) {
+        const int bar = s2.indexOf('|');
+        if (s2.startsWith('#')) requestRoon(seq, QString(), 0, 0, s2.mid(1).toInt());     // a list Roon already handed out
+        else requestRoon(seq, bar < 0 ? QString() : s2.mid(bar + 1), bar < 0 ? 0 : s2.left(bar).toInt(), 0, 0);
+        return;
+    }
     switch (view) {
     case Recommended: requestRecommended(seq); return;
     // artists only: without `role_id` Lyrion follows its own preferences,
@@ -310,6 +320,81 @@ void LibraryModel::requestRecommended(int seq) {
         emit stateChanged();
         emit loaded();
     }, 15000);
+}
+
+// One page of a Roon list (POST /roon/browse), then the following ones until
+// the list is whole: Roon hands out 100 rows at a time. `info` carries the
+// list's own level (what a tap on a row must send back), its id, the row
+// names that lead to it and whether it is an album, or the reason of a
+// refusal: {code: roon.stale | roon.offline | roon.noZone, message}.
+void LibraryModel::requestRoon(int seq, const QString &key, int level, int offset, int listId) {
+    static const int kPage = 100, kMost = 5000;
+    Api *api = Api::instance();
+    const QVariantMap body{{"key", key}, {"level", level}, {"offset", offset}, {"list", listId}};
+    api->request("POST", api->apiBase() + "/roon/browse", QJsonDocument::fromVariant(body).toJson(QJsonDocument::Compact),
+                 [this, seq, offset](bool ok, const QVariant &data, int) {
+        if (seq != m_seq) return;
+        const QVariantMap res = data.toMap();
+        ok = ok && res.value("ok").toBool();
+        QVector<LibItem> rows;
+        if (ok) {
+            const QVariantList items = res.value("items").toList();
+            for (const QVariant &v : items) {
+                const QVariantMap it = v.toMap();
+                const QString kind = it.value("kind").toString();
+                LibItem o;
+                o.id = it.value("key").toString();
+                o.text = it.value("title").toString();
+                o.sub = it.value("subtitle").toString();
+                o.icon = it.value("image").toString();
+                o.ptype = kind;
+                o.hasItems = kind == QLatin1String("list");
+                // a row that plays, or an album/playlist (a list with its cover)
+                o.isAudio = kind == QLatin1String("play") || kind == QLatin1String("action")
+                            || (o.hasItems && !o.icon.isEmpty());
+                o.fold = fold(o.text + " " + o.sub);
+                if (!o.id.isEmpty() && !o.text.isEmpty()) rows.append(o);       // headers have no key
+            }
+        }
+        const int level = res.value("level").toInt(), total = res.value("total").toInt();
+        if (offset == 0) {
+            beginResetModel();
+            m_items = rows; m_order.clear();
+            endResetModel();
+            m_info = ok ? QVariantMap{{"level", level}, {"total", total}, {"title", res.value("title")},
+                                      {"subtitle", res.value("subtitle")}, {"image", res.value("image")},
+                                      {"list", res.value("list")}, {"path", res.value("path")},
+                                      {"album", res.value("album")}}
+                        : QVariantMap{{"code", res.value("code")}, {"message", res.value("message")}};
+            int albums = 0, plays = 0;
+            for (const LibItem &o : rows) {
+                if (o.hasItems && !o.icon.isEmpty()) albums++;
+                else if (!o.hasItems) plays++;
+            }
+            const int n = rows.size();
+            m_pluginAlbumList = n >= 3 && albums * 5 >= n * 3;
+            m_pluginTrackList = !m_pluginAlbumList && n > 0 && plays * 2 >= n;
+            m_state = ok ? 2 : 3;
+            applyOrderFilter();
+            emit stateChanged();
+            emit loaded();
+        } else if (ok && !rows.isEmpty()) {
+            const int at = m_items.size();
+            if (m_filter.isEmpty()) {
+                beginInsertRows(QModelIndex(), m_order.size(), m_order.size() + rows.size() - 1);
+                m_items += rows;
+                for (int i = 0; i < rows.size(); i++) m_order << at + i;
+                endInsertRows();
+                emit countChanged();
+                bumpRev();
+            } else {
+                m_items += rows;
+                applyOrderFilter();
+            }
+        }
+        if (ok && offset + kPage < qMin(total, kMost))
+            requestRoon(seq, QString(), level, offset + kPage, res.value("list").toInt());   // the same list, by its id
+    }, 20000);
 }
 
 void LibraryModel::parse(int view, const QString &cmd, const QVariantMap &res) {
@@ -499,12 +584,15 @@ void LibraryModel::parse(int view, const QString &cmd, const QVariantMap &res) {
             // back to the small landscape menu tiles.
             if (cover && (container || (favMenu && o.isAudio))) albums++;
         }
-        // The Favourites list should look like the Album grid as soon as most
-        // entries have a cover, even with one or two of them (issue #148) and
-        // whatever the exact mix of albums/tracks (issue #150's "7th flips it
-        // back"). Other plugin lists keep the cautious ≥3-sample, ≥60% test so
-        // a stray covered node does not reshape a navigation menu.
-        m_pluginAlbumList = favMenu ? (total > 0 && albums * 2 >= total)
+        // The Favourites list is always presented as the Album grid (so it
+        // always offers grid / Cover Flow / CD changer like the local library),
+        // whatever the mix of albums/tracks/stations and even when few entries
+        // carry a cover: covered items get a square cover card, the rest fall
+        // back to a menu tile, same as any album grid. (Earlier this needed
+        // ≥50% covers — issues #148/#150 — but the picker should be available
+        // unconditionally on Favourites.) Other plugin lists keep the cautious
+        // ≥3-sample, ≥60% test so a stray covered node does not reshape a menu.
+        m_pluginAlbumList = favMenu ? (total > 0)
                                     : (total >= 3 && albums * 5 >= total * 3);
     }
 }

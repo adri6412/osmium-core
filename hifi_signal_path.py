@@ -17,6 +17,7 @@ device can see:
 describe() takes what the kiosk knows and returns facts and codes, never
 sentences: the screen words them in the reader's language.
 """
+import glob
 import os
 import re
 
@@ -163,6 +164,76 @@ def describe_hw(hw, dsd_carrier):
     if dsd_carrier == 'dop' and rate in _DOP_RATES:
         out['maybe_dop'] = dsd_name(rate * 16)
     return out
+
+
+ROON_UNIT = 'roonbridge.service'
+_STATUS_PID_RE = re.compile(r'^owner_pid\s*:\s*(\d+)', re.M)
+
+
+def _in_roon_bridge(pid, proc='/proc'):
+    """True when task `pid` runs inside roonbridge.service."""
+    try:
+        with open(os.path.join(proc, str(pid), 'cgroup'), encoding='utf-8', errors='replace') as f:
+            return ROON_UNIT in f.read()
+    except OSError:
+        return False
+
+
+def roon_output(proc_asound=None, owner_fn=None):
+    """(device, hw) of the playback stream Roon Bridge holds open right now --
+    ('hw:0,3', {'format', 'rate', 'channels'}) -- or (None, None). Roon picks
+    its own card (the owner enables it in Roon), so it is found by who owns the
+    stream, not from a setting of ours."""
+    owner_fn = owner_fn or _in_roon_bridge
+    root = os.path.realpath(proc_asound or PROC_ASOUND)
+    for status in sorted(glob.glob(os.path.join(root, 'card[0-9]*', 'pcm[0-9]*p', 'sub[0-9]*', 'status'))):
+        try:
+            with open(status, encoding='utf-8', errors='replace') as f:
+                m = _STATUS_PID_RE.search(f.read())
+            if not m or not owner_fn(int(m.group(1))):
+                continue
+            sub = os.path.dirname(status)
+            with open(os.path.join(sub, 'hw_params'), encoding='utf-8', errors='replace') as f:
+                hw = parse_hw_params(f.read())
+        except OSError:
+            continue
+        if hw is None:
+            continue
+        pcm = os.path.basename(os.path.dirname(sub))
+        card = os.path.basename(os.path.dirname(os.path.dirname(sub)))
+        return f"hw:{card[len('card'):]},{pcm[len('pcm'):-1]}", hw
+    return None, None
+
+
+def roon_format(out_fn=None):
+    """What the DAC is fed while Roon plays, for the format lights:
+    {'kind': 'pcm'|'dsd', 'bits', 'rate', 'dsd'} or None. DoP looks like PCM
+    to the kernel and nothing here knows Roon sent it: it shows as PCM."""
+    _, raw = (out_fn or roon_output)()
+    hw = describe_hw(raw, None)
+    if hw is None:
+        return None
+    return {'kind': hw['kind'], 'bits': hw.get('bits', 1), 'rate': hw.get('bit_rate') or hw['rate'],
+            'dsd': hw.get('dsd', '')}
+
+
+def describe_roon(link, now, out_fn=None, card_fn=None):
+    """The path while Roon is the source. `link`: RoonLink.status(), `now`:
+    RoonLink.now(). Only the last hop is ours to measure: the track's format
+    and what Roon did to it stay in Roon (its extension API tells neither),
+    so the verdict is never 'bitperfect' -- it is 'roon', or 'idle'."""
+    device, raw = (out_fn or roon_output)()
+    hw = describe_hw(raw, None)
+    return {
+        'roon': True,
+        'server': link.get('core') or '',
+        'zone': link.get('zone_name') or '',
+        'volume': 'fixed' if now.get('volume') is None else 'roon',
+        'dac': (card_fn or card_info)(device or ''),
+        'hw': hw,
+        'changes': [],
+        'verdict': 'roon' if hw is not None else 'idle',
+    }
 
 
 def find_player(player, main, zones):

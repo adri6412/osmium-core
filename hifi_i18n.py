@@ -156,6 +156,31 @@ MESSAGES = {
     'player.enabled': {'en': 'Player enabled.', 'it': 'Player abilitato.'},
     'player.disabled': {'en': 'Player disabled.', 'it': 'Player disabilitato.'},
 
+    # ── Roon Bridge (optional, downloaded from Roon on activation) ────
+    'roon.unavailable': {'en': 'Roon is not available on this device.',
+                         'it': 'Roon non è disponibile su questo dispositivo.'},
+    'roon.dspOn': {'en': 'Turn the DSP off first: Roon plays straight to the DAC, which the DSP keeps busy.',
+                   'it': 'Spegni prima il DSP: Roon suona direttamente sul DAC, che il DSP tiene occupato.'},
+    'roon.toggleFailed': {'en': 'Could not turn Roon on or off.',
+                          'it': 'Non è stato possibile accendere o spegnere Roon.'},
+    'roon.installing': {'en': 'Downloading Roon Bridge from Roon…',
+                        'it': 'Scarico Roon Bridge dal sito Roon…'},
+    'roon.enabled': {'en': 'Roon enabled: this device now shows up in Roon under Settings → Audio.',
+                     'it': 'Roon attivo: il dispositivo ora compare in Roon in Impostazioni → Audio.'},
+    'roon.disabled': {'en': 'Roon disabled.', 'it': 'Roon disattivato.'},
+    'roon.offline': {'en': 'Roon Server is not reachable.',
+                     'it': 'Roon Server non è raggiungibile.'},
+    'roon.noZone': {'en': 'Choose which Roon zone this device is, in Settings → Roon.',
+                    'it': 'Scegli quale zona di Roon è questo dispositivo, in Impostazioni → Roon.'},
+    'roon.stale': {'en': 'The Roon list has changed: open it again.',
+                   'it': "L'elenco di Roon è cambiato: riaprilo."},
+    'roon.notPlayable': {'en': 'Roon could not play this item.',
+                         'it': 'Roon non è riuscito a riprodurre questa voce.'},
+    'roon.zoneFailed': {'en': 'Could not select that Roon zone.',
+                        'it': 'Non è stato possibile scegliere quella zona di Roon.'},
+    'dsp.roonOn': {'en': 'Turn Roon off first: the DSP keeps the DAC busy and Roon could not play.',
+                   'it': 'Spegni prima Roon: il DSP tiene occupato il DAC e Roon non potrebbe suonare.'},
+
     # ── Device name (hostname + player name, set together) ────────────
     'device.invalidName': {'en': 'Invalid name: letters, numbers and dashes only, no spaces '
                                   '(max 24 characters, cannot start or end with a dash)',
@@ -715,6 +740,7 @@ MESSAGES = {
     'mount.missingIdentifiers': {'en': 'Missing partuuid/uuid or mount point',
                                  'it': 'partuuid/uuid o mountpoint mancante'},
     'mount.mounted': {'en': 'Mounted', 'it': 'Montato'},
+    'mount.mountedRo': {'en': 'Mounted read-only', 'it': 'Montato in sola lettura'},
 
     # ── webui_server.py: api_server proxy unreachable ───────────────
     'proxy.serviceUnavailable': {'en': 'Service unavailable', 'it': 'Servizio non disponibile'},

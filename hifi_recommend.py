@@ -984,12 +984,19 @@ PROFILE_RETRY_DAYS = 7        # an artist nobody knew: ask again after this
 MAX_NEW_PROFILES = 60         # artists enriched per run: a shorter burst is
                              # gentler on MusicBrainz (shared User-Agent), the
                              # rest waits for the next run
-MAX_ENRICH_FAILS = 6         # give up a run after this many HTTP errors in a row
 MAX_TAGS = 8
 MAX_RELATED = 8
 LASTFM_BASE = 'https://ws.audioscrobbler.com/2.0/'
 WIKIDATA_SPARQL = 'https://query.wikidata.org/sparql'
 MB_ARTIST_SEARCH = 'https://musicbrainz.org/ws/2/artist'
+DEEZER_API = 'https://api.deezer.com'   # free, no key, no "Pro" wall (unlike Last.fm)
+LISTENBRAINZ_LABS = 'https://labs.api.listenbrainz.org'  # MetaBrainz open data, no key
+# One of the algorithm values the labs similar-artists endpoint accepts (it 400s
+# on anything else); the 100-limit variant gives the widest pool. If MetaBrainz
+# retires it the call just fails and we fall back to Deezer, so this stays a
+# supplement keyed by MBID, never the only related source.
+LB_SIMILAR_ALGO = ('session_based_days_7500_session_300_contribution_5'
+                   '_threshold_10_limit_100_filter_True_skip_30')
 LASTFM_KEY_FILE = 'lastfm.key'
 
 PROFILE_SCHEMA = """
@@ -1040,6 +1047,73 @@ def _qs(params):
     return urllib.parse.urlencode(params)
 
 
+def _deezer_related(name, http, limit=MAX_RELATED):
+    """Similar artists from Deezer's free public API (no key, no account):
+    resolve the name to an artist id, then read `/artist/{id}/related`. This is
+    the open stand-in for Last.fm `artist.getsimilar`, which now needs a paid
+    Pro key. Returns a list of artist names (possibly empty). Re-raises only a
+    dead-network error; any other hiccup yields no names, like the rest of the
+    enrichment sources."""
+    try:
+        res = http.get_json(DEEZER_API + '/search/artist?' + _qs(
+            {'q': name, 'limit': 5}), group='deezer')
+        aid = None
+        for a in (res or {}).get('data') or []:
+            if norm_text(a.get('name')) == norm_text(name):
+                aid = a.get('id'); break
+        if aid is None:                       # no exact match: take the top hit
+            top = ((res or {}).get('data') or [None])[0]
+            aid = (top or {}).get('id')
+        if not aid:
+            return []
+        rel = http.get_json('%s/artist/%s/related?%s' % (
+            DEEZER_API, aid, _qs({'limit': limit})), group='deezer')
+        out, seen = [], set()
+        for a in (rel or {}).get('data') or []:
+            nm = (a.get('name') or '').strip()
+            k = norm_text(nm)
+            if nm and k and k != norm_text(name) and k not in seen:
+                seen.add(k); out.append(nm)
+            if len(out) >= limit:
+                break
+        return out
+    except Exception as e:
+        if type(e).__name__ == 'OfflineError':
+            raise
+        return []
+
+
+def _listenbrainz_related(mbid, http, limit=MAX_RELATED):
+    """Similar artists from ListenBrainz's open Labs dataset (MetaBrainz, free,
+    no key), keyed by the MusicBrainz artist MBID. An open stand-in for the now
+    Pro-gated Last.fm getsimilar, complementary to Deezer: it knows artists
+    Deezer does not and vice versa. Returns names ranked by the dataset's score
+    (highest first), possibly empty. Needs the MBID, so a seed whose MusicBrainz
+    lookup failed cannot be keyed here. Re-raises only a dead-network error; any
+    other hiccup (including the endpoint being retired -> 400/404) yields no
+    names, so Deezer stays the fallback."""
+    if not (mbid and re.match(r'^[0-9a-f-]{36}$', mbid)):
+        return []
+    try:
+        res = http.get_json('%s/similar-artists/json?%s' % (
+            LISTENBRAINZ_LABS, _qs({'artist_mbids': mbid,
+                                    'algorithm': LB_SIMILAR_ALGO})),
+            group='listenbrainz')
+        out, seen = [], set()
+        for a in res or []:
+            nm = (a.get('name') or '').strip()
+            k = norm_text(nm)
+            if nm and k and k not in seen:
+                seen.add(k); out.append(nm)
+            if len(out) >= limit:
+                break
+        return out
+    except Exception as e:
+        if type(e).__name__ == 'OfflineError':
+            raise
+        return []
+
+
 def fetch_profile(name, http, key=''):
     """Ask the services about one artist. Returns (profile, found): `found`
     is False when nobody knew the name. Raises whatever the client raises on
@@ -1048,8 +1122,17 @@ def fetch_profile(name, http, key=''):
             'decade': '', 'about': ''}
     mbid = ''
     query = 'artist:"%s"' % name.replace('\\', ' ').replace('"', ' ')
-    mb = http.get_json(MB_ARTIST_SEARCH + '?' + _qs(
-        {'query': query, 'limit': 3, 'fmt': 'json'}), group='mb')
+    # MusicBrainz only supplies tags/country/decade/mbid. It rate-limits hard
+    # (frequent 503/429), so a failure here must NOT abort the whole profile:
+    # otherwise the Deezer related-artist fallback below is never reached and
+    # the station collapses to the seed artist. Offline is still fatal.
+    try:
+        mb = http.get_json(MB_ARTIST_SEARCH + '?' + _qs(
+            {'query': query, 'limit': 3, 'fmt': 'json'}), group='mb')
+    except Exception as e:
+        if type(e).__name__ == 'OfflineError':
+            raise
+        mb = {}
     for a in (mb or {}).get('artists') or []:
         if norm_text(a.get('name')) != norm_text(name):
             continue
@@ -1098,6 +1181,28 @@ def fetch_profile(name, http, key=''):
         except Exception as e:
             if type(e).__name__ == 'OfflineError':
                 raise
+    # Open fallbacks for similar artists. Wikidata influences are sparse and
+    # Last.fm getsimilar now needs a paid Pro key, so without these the station
+    # has no related graph and collapses to the seed artist alone. Deezer's
+    # free API is primary; ListenBrainz's open Labs dataset (keyed by the MBID
+    # above) tops up the remaining slots when Deezer knows the artist poorly or
+    # not at all -- the two cover different catalogues. Both are merged, deduped,
+    # after any names the sources above already found. ListenBrainz is only
+    # consulted when Deezer left room, so a well-known artist costs no extra
+    # request (and the dataset is spared).
+    have = {norm_text(r) for r in prof['related']}
+
+    def _merge(source):
+        for nm in source:
+            if norm_text(nm) not in have:
+                prof['related'].append(nm); have.add(norm_text(nm))
+            if len(prof['related']) >= MAX_RELATED:
+                break
+
+    if len(prof['related']) < MAX_RELATED:
+        _merge(_deezer_related(name, http))           # primary
+    if len(prof['related']) < MAX_RELATED:
+        _merge(_listenbrainz_related(mbid, http))     # only if Deezer left room
     found = bool(mbid or prof['tags'] or prof['related'])
     return prof, found
 
@@ -1113,10 +1218,19 @@ def load_profiles(db, names, now=None):
         k = row['name_key']
         if k not in keys:
             continue
-        ttl = PROFILE_TTL_DAYS if row['found'] else PROFILE_RETRY_DAYS
-        if row['found']:
-            have[k] = json.loads(row['data'])
-        if now - row['fetched_at'] < ttl * 86400:
+        prof = json.loads(row['data']) if row['found'] else None
+        if prof is not None:
+            have[k] = prof
+        # A profile we found but whose similar-artist graph is empty is
+        # "incomplete" (cached before the Deezer fallback existed, or while
+        # every related source was dry): retry it on the short cycle so it can
+        # pick up a related graph, rather than trusting it for the full TTL.
+        incomplete = prof is not None and not prof.get('related')
+        ttl = PROFILE_TTL_DAYS if (row['found'] and not incomplete) else PROFILE_RETRY_DAYS
+        age = now - row['fetched_at']
+        # 0 <= age: a fetched_at in the future (a wrong clock when it was
+        # written) is nonsensical -> treat the row as stale and refetch it.
+        if 0 <= age < ttl * 86400:
             stale.discard(k)
     return have, stale
 
@@ -1128,7 +1242,7 @@ def enrich(db, names, http, key='', limit=MAX_NEW_PROFILES, now=None, log=None):
     import json
     now = time.time() if now is None else now
     have, stale = load_profiles(db, names, now)
-    done = fails = 0
+    done = 0
     for name in names:
         k = norm_text(name)
         if k not in stale or http is None:
@@ -1140,19 +1254,14 @@ def enrich(db, names, http, key='', limit=MAX_NEW_PROFILES, now=None, log=None):
             prof, found = fetch_profile(name, http, key)
         except Exception as e:
             # Only the kind of error: a URL could carry the Last.fm key.
-            # A dead link (OfflineError) is final — stop the run. A transient
-            # HTTP error (MusicBrainz 503/429, timeout, ...) is per-request:
-            # skip this artist (it stays stale, retried next run) and carry on,
-            # but give up once too many fail in a row (the host is hard-down).
-            if type(e).__name__ == 'OfflineError' or fails + 1 > MAX_ENRICH_FAILS:
-                if log:
-                    log.info('recommend: enrichment stopped (%s)', type(e).__name__)
-                break
-            done += 1          # the request was spent: keep the run's budget bounded
-            fails += 1
-            continue
+            # fetch_profile swallows per-source hiccups (MusicBrainz 503/429,
+            # timeouts) and falls back across the other sources, so the only
+            # thing it still raises is a dead network (OfflineError) — which is
+            # final: stop the run rather than hammer a host that is unreachable.
+            if log:
+                log.info('recommend: enrichment stopped (%s)', type(e).__name__)
+            break
         done += 1
-        fails = 0
         with db:
             db.execute('INSERT OR REPLACE INTO artist_info '
                        '(name_key, name, data, found, fetched_at) VALUES (?,?,?,?,?)',
@@ -1783,6 +1892,187 @@ def run(db, rpc, http=None, settings=None, embedder=None, now=None, log=None,
         picked_by_source[s] = picked_by_source.get(s, 0) + 1
     summary['picked_by_source'] = picked_by_source
     return summary
+
+
+# ── Station seed ("Start a radio from here") ──────────────────────────────────
+# A one-shot, on-demand list of ~STATION_LIMIT playable tracks seeded by a
+# single track / artist / album. Unlike run() this is live (no SQLite write, no
+# clustering, no embedder) and deliberately weights the streaming services far
+# above the local library, as the owner asked: a "radio" should discover, not
+# replay what is already owned. The caller appends the items to the Lyrion
+# queue. Falls back to a library-only station when no service is signed in.
+
+STATION_LIMIT = 40
+STATION_MAX_SEEDS = 24          # seed + similar artists used to search services
+STATION_TRACKS_PER_ALBUM = 2    # a couple of tracks per found album, for variety
+STATION_SEARCH_BUDGET = 30      # hard cap on plugin searches, so a thin night ends
+
+
+def _library_station_items(rpc, names, exclude_keys, blocked, want):
+    """Up to `want` local-library track items ({kind:'track_id', ...}) by the
+    given artist names, for the station's library fallback/filler. Resolves
+    each name to an artist id, then takes a couple of tracks from each of its
+    albums, skipping albums already in `exclude_keys` and blocked artists."""
+    items, seen = [], set()
+    for name in names:
+        if len(items) >= want:
+            break
+        if norm_text(name) in blocked:
+            continue
+        arts = (rpc('', ['artists', 0, 5, 'search:%s' % name]) or {}).get('artists_loop') or []
+        aid = next((a['id'] for a in arts
+                    if a.get('id') is not None
+                    and norm_text(a.get('artist')) == norm_text(name)), None)
+        if aid is None:
+            continue
+        albums = (rpc('', ['albums', 0, 10, 'artist_id:%s' % aid, 'tags:al'])
+                  or {}).get('albums_loop') or []
+        for al in albums:
+            if len(items) >= want:
+                break
+            if al.get('id') is None or not al.get('album'):
+                continue
+            k = album_key(al.get('artist') or name, al['album'])
+            if k in exclude_keys or k in seen:
+                continue
+            seen.add(k)
+            titles = (rpc('', ['titles', 0, STATION_TRACKS_PER_ALBUM,
+                               'album_id:%s' % al['id'], 'sort:tracknum'])
+                      or {}).get('titles_loop') or []
+            for t in titles:
+                if t.get('id') is None:
+                    continue
+                items.append({'kind': 'track_id', 'track_id': str(t['id']),
+                              'title': t.get('title') or '',
+                              'artist': al.get('artist') or name})
+                if len(items) >= want:
+                    break
+    return items
+
+
+def build_station(db, rpc, http=None, settings=None, seed=None,
+                  limit=STATION_LIMIT, model_dir=None, log=None,
+                  exclude_tracks=None, exclude_ids=None):
+    """Build a station of up to `limit` playable items seeded by `seed`
+    ({type, artist, album?, title?}). Returns a list of enqueue items, each
+    one of:
+        {'kind': 'url',      'url', 'title', 'artist'}       # a streaming track
+        {'kind': 'track_id', 'track_id', 'title', 'artist'}  # a local track
+    Streaming comes first and fills the list; the library only covers the
+    shortfall. Requires at least `seed['artist']`.
+
+    For an endless ("continuous") radio the caller passes the tracks already
+    enqueued so a refill produces fresh material: `exclude_tracks` is a set of
+    `norm_text(title)+"|"+norm_text(artist)` keys, `exclude_ids` a set of
+    stream urls and `track_id:<id>` strings. When the pool runs dry the
+    returned list is short/empty, which the worker reads as a stop signal."""
+    import random
+    settings = clean_settings(settings)
+    seed = seed or {}
+    seed_artist = str(seed.get('artist') or '').strip()
+    if not seed_artist:
+        return []
+    ex_tracks = set(exclude_tracks or ())
+    ex_ids = set(exclude_ids or ())
+    blocked = blocked_artist_keys(db)
+    exclude_keys = set()                         # albums not to (re)offer
+    seed_album = str(seed.get('album') or '').strip()
+    if seed_album:
+        exclude_keys.add(album_key(seed_artist, seed_album))
+
+    # 1. Similar artists: the seed's `related` graph (cached in artist_info;
+    #    at most one network enrich, of the seed itself).
+    key = lastfm_key(settings, model_dir)
+    try:
+        profiles, _ = enrich(db, [seed_artist], http, key, limit=1, log=log)
+    except Exception:
+        profiles = {}
+    related = list((profiles.get(norm_text(seed_artist)) or {}).get('related') or [])
+    seeds, seed_keys = [], set()
+    for name in [seed_artist] + related:
+        nk = norm_text(name)
+        if nk and nk not in seed_keys and nk not in blocked:
+            seed_keys.add(nk)
+            seeds.append(name)
+    seeds = seeds[:STATION_MAX_SEEDS]
+
+    # 2. Streaming first: albums by the seed + similar artists, across the
+    #    services the owner enabled, drilled into playable tracks.
+    services = [s for s in settings['sources'] if s != 'library']
+    player = pick_player(rpc)
+    stream_items, heard, budget = [], set(ex_tracks), STATION_SEARCH_BUDGET
+    searches = [ServiceSearch(rpc, player, s) for s in services] if (services and player) else []
+    try:
+        for name in seeds:
+            if len(stream_items) >= limit or budget <= 0:
+                break
+            for search in searches:
+                if len(stream_items) >= limit or budget <= 0:
+                    break
+                budget -= 1
+                try:
+                    albums = search.albums(name)
+                except Exception as e:
+                    if log:
+                        log.info('station: %s search failed (%s)',
+                                 search.service, type(e).__name__)
+                    continue
+                for a in albums:
+                    ak = album_key(a['artist'], a['album'])
+                    if ak in exclude_keys or norm_text(a['artist']) in blocked:
+                        continue
+                    exclude_keys.add(ak)             # never twice in one station
+                    bi = a.get('browse_item')
+                    if not bi:
+                        continue
+                    try:
+                        res = rpc(player, [search.service, 'items', 0, 200,
+                                           'item_id:%s' % bi, 'menu:1']) or {}
+                        tracks = _tracks_from_loop(res.get('item_loop') or [])
+                    except Exception:
+                        tracks = []
+                    for t in tracks[:STATION_TRACKS_PER_ALBUM]:
+                        url = t.get('url')
+                        if not url or url in ex_ids:
+                            continue
+                        hk = norm_text(t.get('title')) + '|' + norm_text(a['artist'])
+                        if hk in heard:
+                            continue
+                        heard.add(hk)
+                        stream_items.append(
+                            {'kind': 'url', 'url': url,
+                             'title': t.get('title') or a['album'], 'artist': a['artist']})
+                        if len(stream_items) >= limit:
+                            break
+                    if len(stream_items) >= limit:
+                        break
+    finally:
+        for search in searches:
+            try:
+                search.restore()                     # un-pollute Qobuz history
+            except Exception:
+                pass
+
+    random.shuffle(stream_items)
+    items = stream_items[:limit]
+
+    # 3. The library fills only what streaming could not (weighted far lower).
+    if len(items) < limit:
+        items += _library_station_items(rpc, seeds, exclude_keys, blocked,
+                                         limit - len(items))
+
+    # 4. Drop anything already enqueued (library fallback does not see ex_ids/
+    #    ex_tracks on its own); stream items were filtered above already.
+    if ex_ids or ex_tracks:
+        fresh = []
+        for it in items:
+            iid = it['url'] if it.get('kind') == 'url' else 'track_id:' + str(it.get('track_id'))
+            tk = norm_text(it.get('title')) + '|' + norm_text(it.get('artist'))
+            if iid in ex_ids or tk in ex_tracks:
+                continue
+            fresh.append(it)
+        items = fresh
+    return items[:limit]
 
 
 def start_run(db, now=None):

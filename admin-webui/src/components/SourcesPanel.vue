@@ -609,7 +609,7 @@ onUnmounted(() => {
               </div>
             </div>
             <div class="row" style="flex-wrap: wrap; justify-content: flex-end;">
-              <button v-if="s.type === 'smb'" class="secondary fit" :disabled="busy" @click="setSmbRw(s.id, !s.rw)">
+              <button v-if="s.type === 'smb' || s.type === 'internal' || s.type === 'usb'" class="secondary fit" :disabled="busy" @click="setSmbRw(s.id, !s.rw)">
                 {{ s.rw ? t('settings.sources.smbMakeRo') : t('settings.sources.smbMakeRw') }}
               </button>
               <button v-if="['smb', 'internal', 'usb'].includes(s.type)" class="secondary fit" :disabled="busy || !s.mounted"

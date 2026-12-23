@@ -29,7 +29,7 @@ Rectangle {
 
     // ─── data ─────────────────────────────────────────────────────────────
     function load() {
-        var q = "player=" + encodeURIComponent(Player.playerId)
+        var q = Player.source === "roon" ? "source=roon" : "player=" + encodeURIComponent(Player.playerId)
             + "&type=" + encodeURIComponent(Player.type)
             + "&rate=" + Math.round(Player.sampleRate) + "&bits=" + Player.sampleSize
             + "&remote=" + (Player.remote ? 1 : 0)
@@ -67,6 +67,7 @@ Rectangle {
     readonly property var stages: build(d)
     function build(r) {
         if (!r) return []
+        if (r.roon) return buildRoon(r)
         var s = r.source, ch = r.changes || [], out = []
         var has = function(c) { return ch.indexOf(c) >= 0 }
         var typeName = typeNames[s.type] || (s.type || "").toUpperCase()
@@ -135,6 +136,24 @@ Rectangle {
         out.push({ key: "dac", icon: r.dac.kind === "usb" ? "usb" : "speaker", label: "DAC", value: dv, details: dd })
         return out
     }
+    // Roon is the source: its server did whatever was done to the track (the
+    // Roon app shows that), the Bridge here hands it on, the kernel says what
+    // the DAC gets. Nothing is coloured as a verdict: we only measured the end.
+    function buildRoon(r) {
+        var out = []
+        out.push({ key: "source", icon: "library", label: t("roon.server"), value: r.server || "Roon",
+                   details: [{ text: t("roon.inRoon"), tone: "idle" }] })
+        out.push({ key: "player", icon: "audio-lines", label: t("player"), value: t("roon.bridge"),
+                   details: [{ text: t("roon.asIs"), tone: "plain" },
+                             { text: t(r.volume === "fixed" ? "roon.volumeFixed" : "roon.volumeRoon"), tone: "idle" }] })
+        var h = r.hw, dd = [], dv = r.dac.name || r.dac.card || t("unknownDac")
+        if (!h) dd.push({ text: t("idle"), tone: "idle" })
+        else if (h.kind === "dsd") dd.push({ text: sub(t("hwNative"), { dsd: h.dsd, rate: rate(h.bit_rate) }), tone: "plain" })
+        else dd.push({ text: sub(t("hwPcm"), { bits: h.bits, rate: rate(h.rate) }), tone: "plain" })
+        if (r.dac.kind !== "unknown") dd.push({ text: t("conn." + r.dac.kind), tone: "idle" })
+        out.push({ key: "dac", icon: r.dac.kind === "usb" ? "usb" : "speaker", label: "DAC", value: dv, details: dd })
+        return out
+    }
     // a step's colour: its most telling detail
     function stageTone(st) {
         var ts = st.details.map(function(x) { return x.tone })
@@ -145,6 +164,7 @@ Rectangle {
         if (failed) return { tone: "idle", icon: "alert-circle", title: t("v.failed"), text: "" }
         if (!d) return { tone: "idle", icon: "clock", title: t("v.loading"), text: "" }
         var v = d.verdict
+        if (v === "roon") return { tone: "plain", icon: "info", title: t("roon.vTitle"), text: t("roon.v") }
         if (v === "bitperfect") return { tone: "ok", icon: "check-circle-2", title: "Bit-perfect", text: t("v.bitperfect") }
         if (v === "converted") return { tone: "conv", icon: "sparkles", title: sub(t("v.convertedTitle"), { dsd: d.player.pcm2dsd.mode.toUpperCase() }), text: t("v.converted") }
         if (v === "processed") return { tone: "warn", icon: "alert-triangle", title: t("v.processedTitle"), text: t("v.processed") }

@@ -84,8 +84,17 @@ def np_qml(name, text):
         text = qml_patch(name, text,
             "            id: clockPill\n            width: clockText.implicitWidth + 32; height: 36",
             "            id: clockPill\n            visible: false\n            width: clockText.implicitWidth + 32; height: 36")
+        # The sleep timer: hidden on /np. The moon button carries its OWN
+        # `visible:` binding (Roon vs Lyrion, added when Roon landed), so we must
+        # REPLACE that binding — NOT inject a second `visible:` inline. Two
+        # `visible:` on one element is "Property value set multiple times", a
+        # FATAL QML error: the kiosk compiles it, but /np ships its QML
+        # uncompiled and the browser interprets it at runtime, so the element
+        # becomes unavailable and /np goes black. That is exactly what broke /np
+        # after Roon. We drop the binding line and set visible:false inline.
         text = qml_patch(name, text,
-            'x: root.width - root.pad - 34 * 2 - 8; y: 14; width: 34; height: 34; icon: "moon"; iconSize: 18',
+            'x: root.width - root.pad - 34 * 2 - 8; y: 14; width: 34; height: 34; icon: "moon"; iconSize: 18\n'
+            '        visible: Player.source !== "roon"          // Lyrion\'s sleep timer does not stop Roon',
             'x: root.width - root.pad - 34 * 2 - 8; y: 14; width: 34; height: 34; visible: false; icon: "moon"; iconSize: 18')
         text = qml_patch(name, text,
             'RoundButton { x: root.width - root.pad - 34; y: 14; width: 34; height: 34; icon: "settings"; iconSize: 18; onClicked: root.openSettings() }',
@@ -182,10 +191,54 @@ def web_qml(name, text):
     return text
 
 
+_patched_qml = {}   # basename -> patched source, for the guard below
 for n in sorted(os.listdir(os.path.join(ui, "qml"))):
     if n.endswith(".qml"):
         text = open(os.path.join(ui, "qml", n), encoding="utf-8").read()
-        files.append(("qml/" + n, web_qml(n, text).encode("utf-8")))
+        patched = web_qml(n, text)
+        _patched_qml[n] = patched
+        files.append(("qml/" + n, patched.encode("utf-8")))
+
+
+def guard_patched_qml(sources):
+    """Fail the build if a PATCHED qml has a fatal parse error.
+
+    The guard in build-np.sh only sees the qml ON DISK (clean). But /np's qml
+    is rewritten here (np_qml/web_qml) and travels UNCOMPILED inside app.pack,
+    so a patch that produces invalid QML — e.g. a second `visible:` on an
+    element ("Property value set multiple times") — passes every build check
+    and only blacks out /np at runtime in the browser. qmlcachegen (the QML
+    compiler) catches it as a parse error; qmllint does not. We compile each
+    patched file here; a real toolchain is needed, so without one we skip
+    (the CI np-payload job sets OSMIUM_QMLCACHEGEN)."""
+    cachegen = os.environ.get("OSMIUM_QMLCACHEGEN", "")
+    if not (cachegen and os.access(cachegen, os.X_OK)):
+        print("build-payload: guardia QML saltata (OSMIUM_QMLCACHEGEN assente)")
+        return
+    imports = [a for d in os.environ.get("OSMIUM_QML_IMPORT", "").split(":") if (a := d.strip())]
+    import tempfile
+    bad = []
+    with tempfile.TemporaryDirectory() as td:
+        for base, src in sorted(sources.items()):
+            fp = os.path.join(td, base)
+            with open(fp, "w", encoding="utf-8") as fh:
+                fh.write(src)
+            cmd = [cachegen]
+            for imp in imports:
+                cmd += ["-I", imp]
+            cmd += ["--resource-path", "/" + base, "-o", os.devnull, fp]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            errs = [ln for ln in (r.stdout + r.stderr).splitlines() if "error:" in ln]
+            if errs:
+                bad.append((base, errs[0].strip()))
+    if bad:
+        for base, msg in bad:
+            print(f"::error::QML patchato non valido in {base}: {msg}", file=sys.stderr)
+        sys.exit("build-payload: guardia QML: il qml patchato non compila, build annullata")
+    print(f"build-payload: guardia QML: {len(sources)} qml patchati ok")
+
+
+guard_patched_qml(_patched_qml)
 for n in sorted(os.listdir(os.path.join(ui, "icons"))):
     if n.endswith(".svg"):
         files.append(("icons/" + n, open(os.path.join(ui, "icons", n), "rb").read()))

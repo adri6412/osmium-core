@@ -33,6 +33,16 @@ class Player : public QObject {
     Q_PROPERTY(QString ownPlayerId READ ownPlayerId NOTIFY playerChanged)
     Q_PROPERTY(QString ownPlayerName READ ownPlayerName NOTIFY playerChanged)
     Q_PROPERTY(bool isOwn READ isOwn NOTIFY playerChanged)
+    // Who feeds Now Playing: "lms" (Lyrion, as always) or "roon" while the
+    // unit's Roon zone is the one playing (GET /roon/now says so). With "roon"
+    // title, cover, time and transport are Roon's, and the transport commands
+    // go to POST /roon/control; everything else still talks to Lyrion.
+    Q_PROPERTY(QString source READ source NOTIFY sourceChanged)
+    // the Roon extension is paired and knows which zone this unit is: the
+    // browser shows the Roon tile
+    Q_PROPERTY(bool roonLinked READ roonLinked NOTIFY roonLinkedChanged)
+    // the zone's name in Roon, for the player picker's Roon entry
+    Q_PROPERTY(QString roonZone READ roonZone NOTIFY roonLinkedChanged)
     // brano
     Q_PROPERTY(QString title READ title NOTIFY metaChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY metaChanged)
@@ -124,6 +134,9 @@ public:
     bool playerProcessDown() const { return m_playerProcessDown; }
     QString ownPlayerId() const { return m_ownId; }
     QString ownPlayerName() const { return m_ownName; }
+    QString source() const { return m_roon ? QStringLiteral("roon") : QStringLiteral("lms"); }
+    bool roonLinked() const { return m_roonLinked; }
+    QString roonZone() const { return m_roonZone; }
     bool isOwn() const { return m_pinnedId.isEmpty(); }
     QString title() const { return m_title; }
     QString artist() const { return m_artist; }
@@ -209,6 +222,12 @@ public:
     // The server's players for the picker: cb(ok, [{id, name, isOwn, connected}])
     Q_INVOKABLE void players(const QJSValue &cb);
     Q_INVOKABLE void cmd(const QVariantList &params);
+    // The player picker's Roon entry. true: Now Playing follows Roon, which is
+    // told to play if it is not already. false: the user picked a Lyrion
+    // player while Roon plays — Roon keeps playing, but the screen shows
+    // Lyrion until Roon stops (playing on our own Lyrion player stops it).
+    Q_INVOKABLE void showRoon(bool on);
+    Q_INVOKABLE void stopPlayback();                 // the remote's stop key: Lyrion or Roon
     bool holdStarts() const { return m_holdStarts; }
     void setHoldStarts(bool on) { if (on != m_holdStarts) { m_holdStarts = on; emit holdStartsChanged(); } }
     // Interrogazione con risposta: cb(ok, result) dove result e' `result` del JSON-RPC.
@@ -229,6 +248,8 @@ public:
 
 signals:
     void connectedChanged();
+    void sourceChanged();
+    void roonLinkedChanged();
     void linkDiagChanged();       // perché non si è connessi (diagnostica overlay)
     void playerChanged();         // the player being driven, or our own, changed
     void metaChanged();
@@ -253,6 +274,8 @@ private:
     void fetchLocalName();          // come ci chiamiamo su Lyrion (-n di squeezelite)
     void onLmsHostChanged();        // si e' passati a un altro Lyrion: si ricomincia
     void pollStatus();
+    void pollRoon();                // /roon/now: is the Roon zone the one playing?
+    void roonControl(const QString &action, const QVariant &value = QVariant());
     void refreshGroupPlayState(const QString &master);  // sync slave: transport lives on the master
     void pollPrefs();
     void pollSettings();
@@ -279,10 +302,22 @@ private:
     int m_playSeq = 0;
 
     bool m_connected = false;
+    bool m_roon = false, m_roonLinked = false, m_roonInFlight = false, m_roonVolFixed = false;
+    // what the DAC is fed while Roon plays (/roon/now "output"): "pcm", "dsd" or empty
+    QString m_roonOutKind, m_roonOutDsd;
+    QString m_roonZone;
+    bool m_roonHidden = false;      // Roon plays but the user asked to see Lyrion
+    int m_roonOutBits = 0, m_roonOutRate = 0;
+    qint64 m_lastRoon = 0;
     // diagnostica del mancato collegamento (vedi le proprietà omonime); parte
     // "server raggiungibile" per non lampeggiare all'avvio prima della risposta
     bool m_serverReachable = true, m_ownPlayerMissing = false, m_playerProcessDown = false;
     qint64 m_lastOwnStatus = 0;
+    // da quando /own_player_status riporta il player mancante senza interruzioni:
+    // l'overlay compare solo dopo la stessa pazienza di findPlayer (kOwnPlayer
+    // GraceMs), così un hiccup di Lyrion o un riavvio del player non lo fa
+    // lampeggiare. 0 = non mancante. Vedi pollOwnStatus().
+    qint64 m_missingSince = 0;
     QString m_playerName, m_playerId, m_localName;
     // #99: the player in use was picked WITHOUT matching our own name (the
     // name was not known yet, or our squeezelite had not registered with

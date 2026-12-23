@@ -20,6 +20,7 @@ import animCdfront from '../assets/anim/cdfront.jpg';
 import animChanger from '../assets/anim/changer.jpg';
 import animVinyl from '../assets/anim/vinyl.jpg';
 import animCassette from '../assets/anim/cassette.jpg';
+import animFireplace from '../assets/anim/fireplace.jpg';
 
 const host = location.hostname;
 const route = useRoute();
@@ -36,6 +37,8 @@ const sections = computed(() => [
   { key: 'zones',     icon: 'usb',       label: t('settings.sections.zones.label'),     desc: t('settings.sections.zones.desc') },
   { key: 'btSpeakers', icon: 'speaker',  label: t('settings.sections.btSpeakers.label'), desc: t('settings.sections.btSpeakers.desc') },
   { key: 'extPlayers', icon: 'speaker',  label: t('settings.sections.extPlayers.label'), desc: t('settings.sections.extPlayers.desc') },
+  // Roon Bridge: this unit as a Roon audio zone (api_server.py /roon/*)
+  { key: 'roon',      icon: 'speaker',   label: t('settings.sections.roon.label'),      desc: t('settings.sections.roon.desc') },
   { key: 'remote',    icon: 'remote',    label: t('settings.sections.remote.label'),    desc: t('settings.sections.remote.desc') },
   { key: 'sources',   icon: 'hard-drive', label: t('settings.sections.sources.label'),  desc: t('settings.sections.sources.desc') },
   // Daphile's CD Ripping page, field by field (sources_server /api/cd/settings)
@@ -88,7 +91,7 @@ const listedSections = computed(() => sections.value.filter(s => !s.hidden));
 const grp = ref('');
 const groups = [
   { id: 'music',   icon: 'library',  secs: ['sources', 'cdRip', 'lyrion', 'playback', 'recommend'] },
-  { id: 'sound',   icon: 'volume-2', secs: ['audio', 'audioAdvanced', 'zones', 'btSpeakers', 'extPlayers'] },
+  { id: 'sound',   icon: 'volume-2', secs: ['audio', 'audioAdvanced', 'zones', 'btSpeakers', 'extPlayers', 'roon'] },
   { id: 'look',    icon: 'monitor',  secs: ['vuMeters', 'animations', 'display', 'language'] },
   { id: 'control', icon: 'remote',   secs: ['remote', 'companion', 'companionIos'] },
   { id: 'network', icon: 'wifi',     secs: ['network', 'tailscale', 'services', 'account'] },
@@ -1159,6 +1162,48 @@ async function setPlayerEnabled(enabled) {
   else say(bodyMsg(r, t('settings.display.playerChangeFailed')), true);
 }
 
+// ── Roon Bridge ──────────────────────────────────────────────────
+// Not in the image: the first activation downloads it from Roon, so the
+// status is polled while that (and the first start) is under way.
+const roon = reactive({ available: true, enabled: false, installed: false, running: false,
+  installing: false, progress: 0, error: '', version: '', dsp_on: false, busy: false });
+let roonPoll = null;
+async function loadRoon() {
+  const r = await api.sys('roon');
+  if (r.ok && r.data) Object.assign(roon, r.data);
+}
+async function setRoon(enabled) {
+  roon.busy = true;
+  const r = await api.sysPost('roon', { enabled });
+  roon.busy = false;
+  if (r.ok && r.data) Object.assign(roon, r.data);
+  if (r.ok && r.data.success !== false) say(bodyMsg(r, ''));
+  else say(bodyMsg(r, t('settings.roon.failed')), true);
+}
+// The Roon extension inside api_server: lets the device's own screen browse
+// the Roon library. It needs to know which Roon zone this device is.
+const roonLink = computed(() => roon.link || {});
+async function setRoonZone(zone) {
+  roon.busy = true;
+  const r = await api.sysPost('roon_zone', { zone });
+  roon.busy = false;
+  if (r.ok && r.data) Object.assign(roon, r.data);
+  else say(bodyMsg(r, t('settings.roon.zoneFailed')), true);
+  loadRoon();
+}
+watch(open, (k) => {
+  if (roonPoll) { clearInterval(roonPoll); roonPoll = null; }
+  if (k === 'audioAdvanced') loadRoon();    // its note on conversions and Roon
+  if (k !== 'roon') return;
+  loadRoon();
+  roonPoll = setInterval(() => {
+    const l = roon.link || {};
+    // keep looking until the extension is enabled in Roon and a zone is chosen
+    if (roon.installing || (roon.enabled && (!roon.running || (roon.library && (!l.connected || !l.zone))))) loadRoon();
+  }, 1500);
+}, { immediate: true });
+onUnmounted(() => { if (roonPoll) clearInterval(roonPoll); });
+
 // ── UI render resolution ─────────────────────────────────────────
 // Shrinks the X framebuffer on big panels (the GPU upscales it during
 // scanout) so the appliance stops rasterizing 2..8 Mpixel per repaint.
@@ -1308,6 +1353,8 @@ async function setVuStyle(style) {
 // ones this page has a name for, then those downloaded from the animation
 // store, named by their own anim.json.
 const NP_ANIMATION_IDS = ['none', 'cd', 'cdfront', 'changer', 'vinyl', 'cassette'];
+// shipped with the kiosk too, but the device offers them only in season
+const NP_ANIMATION_SEASONAL = ['fireplace'];
 const npAnimation = ref('none');
 const npAnimations = ref(NP_ANIMATION_IDS);
 const npStoreAnims = ref([]);
@@ -1317,19 +1364,20 @@ async function loadNpAnimation() {
   npAnimation.value = r.data.animation || 'none';
   npStoreAnims.value = Array.isArray(r.data.store) ? r.data.store : [];
   const known = (r.data.choices || []).filter((id) => NP_ANIMATION_IDS.includes(id));
-  if (known.length) npAnimations.value = known.concat(npStoreAnims.value.map((a) => a.id));
+  const seasonal = (Array.isArray(r.data.seasonal) ? r.data.seasonal : []).map((a) => a.id).filter((id) => NP_ANIMATION_SEASONAL.includes(id));
+  if (known.length) npAnimations.value = known.concat(seasonal, npStoreAnims.value.map((a) => a.id));
 }
 // the stills of the built-in scenes, as the kiosk draws them on its own
 // cards (NpAnimation with live: false, captured from the kiosk); a store
 // animation shows the preview its catalogue entry carries
-const NP_ANIMATION_PREVIEWS = { cd: animCd, cdfront: animCdfront, changer: animChanger, vinyl: animVinyl, cassette: animCassette };
+const NP_ANIMATION_PREVIEWS = { cd: animCd, cdfront: animCdfront, changer: animChanger, vinyl: animVinyl, cassette: animCassette, fireplace: animFireplace };
 function npAnimPreview(id) {
   if (NP_ANIMATION_PREVIEWS[id]) return NP_ANIMATION_PREVIEWS[id];
   const a = animStore.animations.find((x) => x.id === id);
   return (a && a.preview) || null;
 }
 function npAnimLabel(id) {
-  if (NP_ANIMATION_IDS.includes(id)) return t('settings.animations.choice.' + id);
+  if (NP_ANIMATION_IDS.includes(id) || NP_ANIMATION_SEASONAL.includes(id)) return t('settings.animations.choice.' + id);
   const a = npStoreAnims.value.find((x) => x.id === id);
   return (a && a.name && (a.name[lang.value] || a.name.en)) || id;
 }
@@ -2304,6 +2352,7 @@ function drvStartPoll() {
         <!-- Every PCM track turned into DSD by Lyrion on its way to this player. -->
         <div v-if="sq.pcm2dsd" style="margin-top: 18px; padding: 16px 0; border-top: 1px solid rgba(255,255,255,0.1); border-bottom: 1px solid rgba(255,255,255,0.1);">
           <p class="sub">{{ t('settings.pcm2dsd.title') }}</p>
+          <p class="muted" v-if="roon.enabled">{{ t('settings.roon.convertNote') }}</p>
           <Pcm2Dsd :mode="sq.conf.pcm2dsd" :filter="sq.conf.pcm2dsd_filter" :upsample="sq.conf.upsample"
                    :upsample-cap="sq.conf.upsample_cap" :output-rate="sq.output_rate"
                    :state="sq.pcm2dsd.state" :upsample-state="sq.pcm2dsd.upsample.state"
@@ -2445,6 +2494,42 @@ function drvStartPoll() {
 
     <!-- Bluetooth speakers: pair one and it turns into a player of its own,
          next to the built-in one. The DAC is untouched throughout. -->
+    <div class="card" v-if="open === 'roon'">
+      <p class="sub">{{ t('settings.roon.help') }}</p>
+      <p class="sub" v-if="!roon.available">{{ t('settings.roon.unavailable') }}</p>
+      <template v-else>
+        <div class="between item">
+          <span>{{ t(roon.enabled ? 'settings.roon.enabled' : 'settings.roon.disabled') }}
+            <span class="muted" v-if="roon.installing">{{ t('settings.roon.downloading', { pct: roon.progress }) }}</span>
+            <span class="muted" v-else-if="roon.enabled && roon.running">{{ t('settings.roon.running') }}</span>
+            <span class="muted" v-else-if="roon.enabled">{{ t('settings.roon.starting') }}</span>
+          </span>
+          <Toggle :model-value="roon.enabled" :disabled="roon.busy || roon.installing" @update:model-value="setRoon" />
+        </div>
+        <p class="sub" v-if="roon.dsp_on && !roon.enabled">{{ t('settings.roon.dspOn') }}</p>
+        <p class="sub" v-if="roon.error">{{ t('settings.roon.failed') }}</p>
+        <p class="sub" v-if="roon.enabled && roon.running">{{ t('settings.roon.howTo') }}</p>
+        <template v-if="roon.enabled && roon.running && roon.library">
+          <p class="sub" style="margin-top: 14px;">{{ t('settings.roon.libraryTitle') }}</p>
+          <p class="sub" v-if="!roonLink.connected">{{ t(roonLink.waiting ? 'settings.roon.extAuthorize' : 'settings.roon.extSearching') }}</p>
+          <template v-else>
+            <p class="sub muted">{{ t('settings.roon.server') }}: {{ roonLink.core }}</p>
+            <p class="sub" v-if="!(roonLink.zones || []).length">{{ t('settings.roon.zoneNone') }}</p>
+            <div class="between item" v-else>
+              <span>{{ t('settings.roon.zoneHelp') }}</span>
+              <select :value="roonLink.zone" :disabled="roon.busy" @change="setRoonZone($event.target.value)">
+                <option value="" disabled>{{ t('settings.roon.zonePick') }}</option>
+                <option v-for="z in roonLink.zones" :key="z.id" :value="z.id">{{ z.name }}</option>
+              </select>
+            </div>
+          </template>
+        </template>
+        <p class="sub">{{ t('settings.roon.oneAtATime') }}</p>
+        <p class="sub muted" v-if="roon.version">{{ t('settings.roon.version') }}: {{ roon.version }}</p>
+        <p class="sub muted">{{ t('settings.roon.download') }}</p>
+      </template>
+    </div>
+
     <div class="card" v-if="open === 'btSpeakers'">
       <p class="sub">{{ t('settings.btSpeakers.help') }}</p>
       <p class="sub" v-if="!bt.available">{{ t('settings.btSpeakers.unavailable') }}</p>

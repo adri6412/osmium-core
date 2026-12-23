@@ -114,7 +114,7 @@ Rectangle {
             var s = internals[i]
             var nm = internals.length === 1 ? lt("Secondo disco", "Second disk", "Zweiter Datenträger") : lt("Disco «", "Disk «", "Datenträger «") + (s.label || s.name) + "»"
             var p = mk(String(s.id), "dev", "hard-drive", nm, (s.model ? String(s.model) + " · " : "") + lt("montato dentro l'apparecchio", "mounted inside the appliance", "im Gerät eingebaut"), String(s.mountpoint || ""))
-            p.src = s; p.ok = !!s.mounted; p.usage = s.usage || null; p.removable = true
+            p.src = s; p.ok = !!s.mounted; p.usage = s.usage || null; p.rw = s.rw !== false; p.removable = true
             if (!p.ok) p.error = lt("Non montato", "Not mounted", "Nicht eingebunden")
             out.push(p)
         }
@@ -122,7 +122,7 @@ Rectangle {
             var u = srcs[i]
             if (u.type !== "usb") continue
             var pu = mk(String(u.id), "usb", "usb", String(u.label || u.name || "USB"), lt("Chiavetta o disco USB", "USB stick or disk", "USB-Stick oder -Datenträger"), String(u.mountpoint || ""))
-            pu.src = u; pu.ok = !!u.mounted; pu.usage = u.usage || null; pu.removable = true
+            pu.src = u; pu.ok = !!u.mounted; pu.usage = u.usage || null; pu.rw = u.rw !== false; pu.removable = true
             if (!pu.ok) continue                // not connected: it does not exist here
             out.push(pu)
         }
@@ -494,12 +494,18 @@ Rectangle {
                 onAct: root.ripHere(placeCol.p)
             }
             UseRow {
-                visible: placeCol.p.group === "net"
+                // A disk place (internal/USB) applies the change live; a network
+                // (SMB) share only at the next restart.
+                property bool isDisk: !!(placeCol.p.src && (placeCol.p.src.type === "internal" || placeCol.p.src.type === "usb"))
+                visible: placeCol.p.group === "net" || (isDisk && placeCol.p.ok)
                 glyph: "pencil"; on: placeCol.p.rw
                 title: placeCol.p.rw ? root.lt("Si può scrivere", "Writable", "Beschreibbar") : root.lt("Sola lettura", "Read only", "Nur lesen")
-                hint: root.lt("Vale dal prossimo riavvio.", "Takes effect at the next restart.", "Wird beim nächsten Neustart wirksam.")
+                hint: isDisk ? root.lt("In sola lettura la libreria è protetta da modifiche accidentali, anche via rete.", "When read only, the library is protected from accidental changes, over the network too.", "Schreibgeschützt ist die Bibliothek vor versehentlichen Änderungen geschützt, auch über das Netzwerk.")
+                            : root.lt("Vale dal prossimo riavvio.", "Takes effect at the next restart.", "Wird beim nächsten Neustart wirksam.")
                 action: placeCol.p.rw ? root.lt("Rendi sola lettura", "Make read only", "Nur lesen machen") : root.lt("Rendi scrivibile", "Make writable", "Beschreibbar machen")
-                onAct: root.post("/api/sources/" + placeCol.p.src.id + "/rw", { rw: !placeCol.p.rw }, root.lt("Vale dal prossimo riavvio", "Takes effect at the next restart", "Wird beim nächsten Neustart wirksam"))
+                onAct: root.post("/api/sources/" + placeCol.p.src.id + "/rw", { rw: !placeCol.p.rw },
+                                 isDisk ? (placeCol.p.rw ? root.lt("Ora è in sola lettura", "Now read only", "Jetzt nur lesen") : root.lt("Ora si può scrivere", "Now writable", "Jetzt beschreibbar"))
+                                        : root.lt("Vale dal prossimo riavvio", "Takes effect at the next restart", "Wird beim nächsten Neustart wirksam"))
             }
             Item { width: 1; height: 6 }
             Row {

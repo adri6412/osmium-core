@@ -1,6 +1,7 @@
 #include "player.h"
 #include "api.h"
 #include <QJSEngine>
+#include <QJsonDocument>
 #include <QQmlEngine>
 #include <QRegularExpression>
 #include <QUrl>
@@ -38,6 +39,7 @@ Player::Player(QObject *parent) : QObject(parent) {
         if (!m_connected && now - m_lastOwnStatus >= 4000) { m_lastOwnStatus = now; pollOwnStatus(); }
         if (m_connected && (m_ownPlayerMissing || !m_serverReachable || m_playerProcessDown)) {
             m_serverReachable = true; m_ownPlayerMissing = false; m_playerProcessDown = false;
+            m_missingSince = 0;
             emit linkDiagChanged();
         }
         // #99: on a stand-in player, keep looking for our own one until it is
@@ -45,6 +47,8 @@ Player::Player(QObject *parent) : QObject(parent) {
         if (m_connected && m_playerProvisional && now - m_lastFind >= 3000) findPlayer();
         if ((m_localName.isEmpty() || m_playerProvisional) && now - m_lastNameFetch >= 5000) fetchLocalName();
         if (m_connected && now - m_lastPrefs >= 5000) { m_lastPrefs = now; pollPrefs(); }
+        // Roon: every second while its zone is on screen, slower otherwise
+        if (!m_roonInFlight && (now - m_lastRoon >= (m_roon ? 1000 : 2000) || (m_roon && m_wantNow))) { m_lastRoon = now; pollRoon(); }
         if (now - m_lastSettings >= 5000) { m_lastSettings = now; pollSettings(); }
         const qint64 usbEvery = now < m_usbBurstUntil ? kUsbBurstEveryMs : m_mountsFd >= 0 ? kUsbPollMs : kUsbPollNoWatchMs;
         if (now - m_lastUsb >= usbEvery) { m_lastUsb = now; pollUsb(); }
@@ -55,7 +59,7 @@ Player::Player(QObject *parent) : QObject(parent) {
         // soon after what it depends on changes (track, prefs, volume, player),
         // and every few seconds while playing -- its proof is the DAC's
         // hw_params, which follow the stream
-        if (m_connected && m_playing && !m_pathInFlight
+        if (m_connected && m_playing && !m_roon && !m_pathInFlight
             && now - m_lastPath >= (signalPathQuery() != m_pathQuery ? 1000 : 5000)) {
             m_lastPath = now;
             pollSignalPath();
@@ -64,7 +68,7 @@ Player::Player(QObject *parent) : QObject(parent) {
         // stato confermato): non si suona. Prima `playing` restava vero per
         // sempre a Lyrion fermo — niente salvaschermo, animazioni del Now
         // Playing a 30 Hz senza fine, avanzamento che contava da solo.
-        if (m_playing) {
+        if (m_playing && !m_roon) {
             const bool held = now < m_playHoldUntil;
             const bool unconfirmed = m_playHoldUntil > 0 && !held && m_lastStatusOkSent <= m_playCmdAt;
             const bool stale = !held && now - m_lastStatusOk >= kStatusStaleMs;
@@ -220,7 +224,16 @@ void Player::pollOwnStatus() {
         const bool reachable = m.value("server_reachable").toBool();
         const bool present = m.value("own_player_present").toBool();
         const bool sqRunning = m.value("squeezelite_running").toBool();
-        const bool missing = reachable && !present;
+        const bool rawMissing = reachable && !present;
+        // Debounce: il player sparisce per qualche secondo a ogni riavvio di
+        // squeezelite o rescan di Lyrion. Mostriamo l'overlay solo se manca
+        // senza interruzioni da almeno kOwnPlayerGraceMs (la stessa pazienza di
+        // findPlayer), così non lampeggia sui transitori; una sola risposta
+        // "presente" azzera il conteggio.
+        const qint64 now = m_clock.elapsed();
+        if (!rawMissing) m_missingSince = 0;
+        else if (m_missingSince == 0) m_missingSince = now;
+        const bool missing = rawMissing && now - m_missingSince >= kOwnPlayerGraceMs;
         const bool down = missing && !sqRunning;
         if (reachable != m_serverReachable || missing != m_ownPlayerMissing || down != m_playerProcessDown) {
             m_serverReachable = reachable;
@@ -356,6 +369,8 @@ void Player::pollStatus() {
             qInfo("player: status belongs to \"%s\", we are \"%s\": looking for our own player again", qPrintable(owner), qPrintable(m_localName));
             m_playerProvisional = true;
         }
+        // Roon's zone is on screen: Lyrion's idle status must not paint over it
+        if (m_roon) return;
         bool playing = S(r, "mode") == "play";
         // a player that does not report it counts as on
         bool power = !r.contains("power") || r.value("power").toInt() != 0;
@@ -417,6 +432,88 @@ void Player::pollStatus() {
         updateArtwork();
         checkFavorite();
     }, 8000);
+}
+
+// Roon as the source of Now Playing. api_server's arbiter decides who has the
+// DAC (`active`); here its answer only replaces what pollStatus would have set.
+void Player::pollRoon() {
+    m_roonInFlight = true;
+    const qint64 sentAt = m_clock.elapsed();
+    Api *api = Api::instance();
+    api->request("GET", api->apiBase() + "/roon/now", QByteArray(), [this, sentAt](bool ok, const QVariant &data, int) {
+        m_roonInFlight = false;
+        const QVariantMap r = ok ? data.toMap() : QVariantMap();
+        const bool linked = r.value("linked").toBool();
+        const QString zone = S(r, "zone");
+        if (linked != m_roonLinked || zone != m_roonZone) { m_roonLinked = linked; m_roonZone = zone; emit roonLinkedChanged(); }
+        if (!r.value("active").toBool()) m_roonHidden = false;     // Roon stopped: its next start is shown again
+        const bool active = r.value("active").toBool() && !m_roonHidden;
+        if (!active) {
+            if (!m_roon) return;
+            // back to Lyrion: its next status differs from what is shown and repaints everything
+            m_roon = false;
+            m_playing = false; m_artKey.clear(); m_roonVolFixed = false;
+            m_roonOutKind.clear(); m_roonOutDsd.clear(); m_roonOutBits = m_roonOutRate = 0;
+            m_wantNow = true;
+            derive();
+            emit sourceChanged();
+            emit controlsChanged();
+            return;
+        }
+        const bool entering = !m_roon;
+        m_roon = true;
+        bool playing = S(r, "state") == "play";
+        if (m_playCmdAt >= sentAt) playing = m_playing;          // older than a play/pause just sent
+        const QString title = S(r, "title"), artist = S(r, "artist"), album = S(r, "album");
+        const double elapsed = r.value("elapsed").toDouble(), duration = r.value("duration").toDouble();
+        const bool volFixed = !r.value("volume").isValid() || r.value("volume").isNull();
+        const int volume = volFixed ? 100 : r.value("volume").toInt();
+        const bool muted = r.value("muted").toBool();
+        const int shuffle = r.value("shuffle").toBool() ? 1 : 0;
+        const QString rep = S(r, "repeat");
+        const int repeat = rep == "one" ? 1 : rep == "all" ? 2 : 0;
+        const QString art = S(r, "image");
+        const QVariantMap o = r.value("output").toMap();           // empty while the DAC is closed
+        const QString oKind = S(o, "kind"), oDsd = S(o, "dsd");
+        const int oBits = o.value("bits").toInt(), oRate = o.value("rate").toInt();
+        const bool fmt = oKind != m_roonOutKind || oDsd != m_roonOutDsd || oBits != m_roonOutBits || oRate != m_roonOutRate;
+        m_roonOutKind = oKind; m_roonOutDsd = oDsd; m_roonOutBits = oBits; m_roonOutRate = oRate;
+
+        const bool track = title != m_title || artist != m_artist || album != m_album;
+        const bool meta = entering || track || fmt || !m_id.isEmpty() || !m_type.isEmpty();
+        const bool prog = entering || std::fabs(elapsed - m_elapsed) > 1.5 || std::fabs(duration - m_duration) > 0.4;
+        const bool ctl = entering || playing != m_playing || volume != m_volume || muted != m_muted || shuffle != m_shuffle ||
+                         repeat != m_repeat || volFixed != m_roonVolFixed;
+        m_title = title; m_artist = artist; m_album = album; m_rawTitle = title;
+        m_type.clear(); m_sampleSize = 0; m_sampleRate = 0; m_bitrate.clear();
+        m_id.clear(); m_coverId.clear(); m_artworkUrlLms.clear(); m_currentTitle.clear(); m_url.clear();
+        m_albumId.clear(); m_artistId.clear(); m_stationName.clear(); m_remote = false;
+        if (prog) { m_elapsed = elapsed; m_duration = duration; m_lastElapsedTick = m_clock.elapsed(); }
+        m_playing = playing; m_power = true; m_volume = volume; m_muted = muted; m_shuffle = shuffle; m_repeat = repeat;
+        m_sleepSecs = 0; m_index = 0; m_total = 0; m_roonVolFixed = volFixed;
+        if (entering) emit sourceChanged();
+        if (meta || ctl) derive();
+        if (meta) emit metaChanged();
+        if (prog) emit progressChanged();
+        if (ctl) emit controlsChanged();
+        if (track || entering) emit trackChanged();
+        if (art != m_artworkUrl) { m_artworkUrl = art; emit artworkChanged(); }
+        if (m_favorite || m_favAvail) { m_favorite = false; m_favAvail = false; m_favKey.clear(); emit favoriteChanged(); }
+    }, 4000);
+}
+
+void Player::showRoon(bool on) {
+    m_roonHidden = !on;
+    if (on && !m_roon) roonControl("play");     // the arbiter pauses Lyrion and frees the DAC
+    m_lastRoon = 0;                             // ask /roon/now again at once
+}
+
+void Player::roonControl(const QString &action, const QVariant &value) {
+    QVariantMap body{{"action", action}};
+    if (value.isValid()) body["value"] = value;
+    Api *api = Api::instance();
+    api->request("POST", api->apiBase() + "/roon/control", QJsonDocument::fromVariant(body).toJson(QJsonDocument::Compact),
+                 [this](bool, const QVariant &, int) { m_wantNow = true; }, 12000);
 }
 
 // sync slave: fetch the group master's real transport (play/pause, power) and
@@ -693,6 +790,25 @@ void Player::pollSignalPath() {
 
 // ─── stato derivato (useLyrionPlayer.js / app.c derive()) ──────────────────
 void Player::derive() {
+    if (m_roon) {
+        // Roon's stream: the track's own format and what Roon did to it stay in
+        // Roon. The lights and the chip say what the DAC is fed (the kernel's
+        // hw_params, via /roon/now); BitPerfect is never claimed.
+        // The bit depth there is the container the Bridge opened, not the
+        // music's: a card with no packed 24-bit format gets S32_LE for a
+        // 16-bit track. So it is neither shown nor counted as Hi-Res — only
+        // the sample rate (above 48 kHz) or DSD is.
+        const bool dsd = m_roonOutKind == "dsd", pcm = m_roonOutKind == "pcm";
+        m_qPcm = pcm; m_qDsd = dsd;
+        m_qHires = dsd || (pcm && m_roonOutRate > 48000);
+        if (dsd) m_chip = m_roonOutDsd.isEmpty() ? QStringLiteral("DSD") : m_roonOutDsd;
+        else if (pcm) {
+            m_chip = QStringLiteral("PCM");
+            if (m_roonOutRate) m_chip += QString(" · %1kHz").arg((int)(m_roonOutRate / 1000.0 + 0.5));
+        } else m_chip.clear();
+        if (m_ledMode != 0 || m_volumeFixed != m_roonVolFixed) { m_ledMode = 0; m_volumeFixed = m_roonVolFixed; emit modeChanged(); }
+        return;
+    }
     QString t = m_type.toLower();
     bool isDsd = t == "dsf" || t == "dff" || t == "dsd";  // match DSD_TYPES in hifi_signal_path.py
     bool hiresPcm = !isDsd && (m_sampleRate > 44100 || m_sampleSize > 16);
@@ -805,8 +921,15 @@ void Player::cmd(const QVariantList &params) {
     Api::instance()->lmsRequest(m_playerId, params, [this](bool, const QVariant &, int) { m_wantNow = true; }, 8000);
 }
 void Player::refresh() { m_wantNow = true; }
+void Player::stopPlayback() { if (m_roon) roonControl("stop"); else cmd({"stop"}); }
 
 void Player::play(bool on) {
+    if (m_roon) {
+        m_playCmdAt = m_clock.elapsed();
+        roonControl(on ? "play" : "pause");
+        if (m_playing != on) { m_playing = on; emit controlsChanged(); }
+        return;
+    }
     if (m_playerId.isEmpty()) return;             // nessun player: niente da far finta di suonare
     // Ottimista, ma con la rete di sicurezza: un comando che non arriva a
     // Lyrion rimette subito "fermo", e un play che nessuno `status` successivo
@@ -827,11 +950,13 @@ void Player::play(bool on) {
     if (m_playing != on) { m_playing = on; derive(); emit controlsChanged(); }
 }
 void Player::togglePlay() { play(!m_playing); }
-void Player::next() { cmd({"playlist", "index", "+1"}); }
-void Player::prev() { cmd({"playlist", "index", "-1"}); }
+void Player::next() { if (m_roon) roonControl("next"); else cmd({"playlist", "index", "+1"}); }
+void Player::prev() { if (m_roon) roonControl("previous"); else cmd({"playlist", "index", "-1"}); }
 void Player::seek(double s) {
     if (s < 0) s = 0;
-    cmd({"time", QString::number(s, 'f', 1)});
+    if (m_roon) roonControl("seek", s);
+    else cmd({"time", QString::number(s, 'f', 1)});
+    m_lastElapsedTick = m_clock.elapsed();
     m_elapsed = s;
     emit progressChanged();
 }
@@ -844,12 +969,15 @@ void Player::setVolume(int v, bool final) {
     v = qBound(0, v, 100);
     if (v != m_volume) { m_volume = v; emit controlsChanged(); }
     qint64 now = m_clock.elapsed();
-    if (final || now - m_volSentMs >= 120) { cmd({"mixer", "volume", QString::number(v)}); m_volSentMs = now; m_volPending = -1; }
+    if (final || now - m_volSentMs >= 120) {
+        if (m_roon) roonControl("volume", v); else cmd({"mixer", "volume", QString::number(v)});
+        m_volSentMs = now; m_volPending = -1;
+    }
     else m_volPending = v;
 }
 void Player::flushVolume() {
     if (m_volPending >= 0 && m_clock.elapsed() - m_volSentMs >= 120) {
-        cmd({"mixer", "volume", QString::number(m_volPending)});
+        if (m_roon) roonControl("volume", m_volPending); else cmd({"mixer", "volume", QString::number(m_volPending)});
         m_volSentMs = m_clock.elapsed();
         m_volPending = -1;
     }
@@ -861,11 +989,19 @@ void Player::toggleMute() {
     if (m_volumeFixed) return;
     m_muted = !m_muted;
     emit controlsChanged();
-    cmd({"mixer", "muting", m_muted ? "1" : "0"});
+    if (m_roon) roonControl("mute", m_muted); else cmd({"mixer", "muting", m_muted ? "1" : "0"});
 }
-void Player::setShuffle(int m) { m_shuffle = m; cmd({"playlist", "shuffle", QString::number(m)}); emit controlsChanged(); }
-void Player::setRepeat(int m)  { m_repeat = m;  cmd({"playlist", "repeat", QString::number(m)});  emit controlsChanged(); }
-void Player::cycleShuffle() { setShuffle((m_shuffle + 1) % 3); }
+void Player::setShuffle(int m) {
+    if (m_roon) { m = m ? 1 : 0; roonControl("shuffle", m != 0); }      // Roon: on or off
+    else cmd({"playlist", "shuffle", QString::number(m)});
+    m_shuffle = m; emit controlsChanged();
+}
+void Player::setRepeat(int m) {
+    if (m_roon) roonControl("repeat", m == 1 ? "one" : m == 2 ? "all" : "off");
+    else cmd({"playlist", "repeat", QString::number(m)});
+    m_repeat = m; emit controlsChanged();
+}
+void Player::cycleShuffle() { setShuffle((m_shuffle + 1) % (m_roon ? 2 : 3)); }
 void Player::cycleRepeat()  { setRepeat((m_repeat + 1) % 3); }
 void Player::setSleep(int s) {
     if (s < 0) s = 0;
@@ -912,9 +1048,16 @@ static QString stripHtml(const QString &in) {
 
 void Player::lyrics(const QJSValue &cb) {
     QVariantList params;
-    if (!m_id.isEmpty()) params = {"musicartistinfo", "lyrics", "track_id:" + m_id};
-    else if (!m_artist.isEmpty() || !m_title.isEmpty()) params = {"musicartistinfo", "lyrics", "artist:" + m_artist, "title:" + m_title};
-    else { callJs(cb, {QString()}); return; }
+    // timestamps:1 keeps the LRC [mm:ss.xx] marks when the lyrics have them
+    // (Lyrics.qml follows the playback with them); plain lyrics come back as before
+    // artist and title go along with the track id: for a streamed track (Qobuz...)
+    // the server's track object often has them empty, and the plugin then finds nothing
+    if (m_id.isEmpty() && m_artist.isEmpty() && m_title.isEmpty()) { callJs(cb, {QString()}); return; }
+    params = {"musicartistinfo", "lyrics"};
+    if (!m_id.isEmpty()) params << "track_id:" + m_id;
+    if (!m_artist.isEmpty() && !m_title.isEmpty()) params << "artist:" + m_artist << "title:" + m_title;
+    else if (m_id.isEmpty()) params << "artist:" + m_artist << "title:" + m_title;
+    params << "timestamps:1";
     QJSValue f = cb;
     Api::instance()->lmsRequest(m_playerId, params, [this, f](bool ok, const QVariant &data, int) mutable {
         QString text;

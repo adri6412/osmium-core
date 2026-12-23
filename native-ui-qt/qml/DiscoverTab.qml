@@ -13,6 +13,9 @@ Item {
     property bool dstmProbed: false
     property bool dstmAvailable: false
     property string dstmLast: ""
+    // Client preference: when on, a radio started from a track keeps the queue
+    // topped up with seed-anchored tracks (see Ui.startRadio / api_server /radio).
+    property bool radioCont: Sys.conf("radio-continuous", "0") === "1"
     property var genres: []            // [{name, included}]
     property int genState: 0           // 0 mai letti 1 in corso 2 pronti 3 errore
     property var similar: []           // [{name, id}]
@@ -250,6 +253,26 @@ Item {
                 }
             }
             Item { width: 1; height: root.dstmAvailable ? 20 : 0 }
+            // ── Radio continua (seed-anchored endless radio) ────────────────
+            Rectangle {
+                width: parent.width; height: 56; radius: 12; color: Theme.surface; border.width: 1; border.color: Theme.border
+                Icon { x: 16; anchors.verticalCenter: parent.verticalCenter; name: "radio"; size: 18; color: root.radioCont ? Theme.gold : Theme.silverA(0.5) }
+                Text { x: 46; y: 10; height: 20; width: parent.width - 116; verticalAlignment: Text.AlignVCenter; text: Tr.t("player.discover.radioContinuous"); color: Theme.white; font.family: Theme.font; font.pixelSize: 14; elide: Text.ElideRight }
+                Text { x: 46; y: 30; height: 16; width: parent.width - 116; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; color: Theme.silverA(0.5); font.family: Theme.font; font.pixelSize: 11
+                       text: root.radioCont ? Tr.t("player.discover.radioContinuousOn") : Tr.t("player.discover.radioContinuousOff") }
+                Rectangle {
+                    x: parent.width - 60; anchors.verticalCenter: parent.verticalCenter; width: 44; height: 24; radius: 12
+                    color: root.radioCont ? Theme.gold : Theme.wa(0.15)
+                    Rectangle { x: root.radioCont ? 22 : 2; y: 2; width: 20; height: 20; radius: 10; color: Theme.white; Behavior on x { NumberAnimation { duration: Theme.dur(120) } } }
+                    Tap { grow: 8; onClicked: {
+                        root.radioCont = !root.radioCont
+                        Sys.setConf("radio-continuous", root.radioCont ? "1" : "0")
+                        // Turning it off stops future refills; tracks already queued keep playing.
+                        if (!root.radioCont) Api.post(Api.apiBase + "/radio/stop", {}, function() {})
+                    } }
+                }
+            }
+            Item { width: 1; height: 20 }
             // ── Artisti simili ──────────────────────────────────────────────
             Column {
                 visible: root.similar.length > 0

@@ -56,7 +56,7 @@ test -s "$QT/assets/vu/classic/skin.json" || { echo "::error::VU skins missing";
 # plus the 90s LCD shared by the full-screen panels (qml/LcdCd.qml, LcdTape.qml)
 # and the fluorescent display of the front-loading CD player (LcdCd.qml, vfd/)
 cp -r native-ui-qt/assets/anim "$QT/assets/"
-for scene in cd cdfront vinyl cassette lcd vfd; do
+for scene in cd cdfront vinyl cassette fireplace lcd vfd; do
   png=$(find "$QT/assets/anim/$scene" -maxdepth 1 -type f -name '*.png' -size +0 -print -quit 2>/dev/null || true)
   test -n "$png" || { echo "::error::Now Playing animation \"$scene\" artwork missing"; exit 1; }
 done
@@ -72,7 +72,7 @@ done
 cp native-ui-qt/assets/ledbar/*.png "$QT/assets/"
 test -s "$QT/assets/led-bar-base.png" || { echo "::error::status plate artwork missing"; exit 1; }
 # (no start clip any more: the screen opens on the interface itself)
-cp src/i18n/locales/en.json src/i18n/locales/it.json src/i18n/locales/de.json src/i18n/locales/fr.json "$QT/locales/"
+cp src/i18n/locales/en.json src/i18n/locales/it.json src/i18n/locales/de.json src/i18n/locales/fr.json src/i18n/locales/cs.json "$QT/locales/"
 # le note di terze parti sono un array JS: lo stesso elenco che
 # Settings.jsx rende in Electron, riusato senza duplicarlo
 QT="$QT" node -e '

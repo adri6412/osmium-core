@@ -47,6 +47,7 @@ Shape of the thing:
     thread (interactive requests first, the background prefetch last).
 """
 import base64
+import collections
 import copy
 import gzip
 import hashlib
@@ -588,6 +589,21 @@ def duration_accepted(ds):
     which wrecks the mean of two tracks but not the median, while a different
     album that merely has as many tracks is off on most of them."""
     return bool(ds) and ds['median'] <= 2.5 and ds['within'] >= 0.75 and ds['coverage'] >= 0.6
+
+
+def titles_score(lib_titles, mb_titles):
+    """How well two track lists agree by their titles, in order: the share of
+    tracks (0-100) named alike, one name allowed to go on after the other
+    ("So What" / "So What (Remastered)"). None when the lists differ in
+    length. For an album whose track lengths are not known."""
+    if not lib_titles or len(lib_titles) != len(mb_titles):
+        return None
+    same = 0
+    for lib, mb in zip(lib_titles, mb_titles):
+        a, b = normalise(strip_edition(lib or '')), normalise(strip_edition(mb or ''))
+        if a and b and (a == b or (min(len(a), len(b)) >= 4 and (a.startswith(b) or b.startswith(a)))):
+            same += 1
+    return int(round(100.0 * same / len(lib_titles)))
 
 
 def best_alignment(lib_tracks, media):
@@ -2364,6 +2380,9 @@ class MetadataService:
         self._seq = itertools.count()
         self._failures = {}
         self._people_ids = {}
+        # albums that are not Lyrion's (album_external), by fingerprint: the last few asked about
+        self._external = collections.OrderedDict()
+        self._external_lock = threading.Lock()
         self._settings_event = threading.Event()
         self._prefetch = {'running': False, 'done': 0, 'total': 0}
         self._prefetch_thread = None
@@ -2743,6 +2762,10 @@ class MetadataService:
 
     # library access
     def _library_album(self, album_id):
+        if isinstance(album_id, str) and album_id.startswith('x:'):
+            with self._external_lock:
+                lib = self._external.get(album_id[2:])
+            return copy.deepcopy(lib) if lib else None
         album = self.lyrion.album(album_id)
         if album is None:
             return None
@@ -2777,6 +2800,42 @@ class MetadataService:
         if lib is None:
             return {'status': 'error', 'album_id': album_id, 'message': 'unknown album'}
         return self._album_for(lib, lang, self.edits.album_overrides(lib['fingerprint']))
+
+    def album_external(self, title, artist, tracks, lang='en'):
+        """The /api/meta/album answer for an album that is not in Lyrion's
+        library (one of Roon's): known by its title, its artist and its track
+        titles in order ([{title, n, disc}]), no track lengths. It is matched
+        by the track titles, is not listed among a person's albums and has no
+        corrections of its own."""
+        lang = _lang_ok(lang)
+        if not self.online_enabled():
+            return {'status': 'disabled', 'album_id': None}
+        rows = []
+        for i, t in enumerate(tracks if isinstance(tracks, list) else []):
+            if not isinstance(t, dict) or not str(t.get('title') or '').strip():
+                continue
+            try:
+                n, disc = int(t.get('n') or 0), int(t.get('disc') or 0)
+            except (TypeError, ValueError):
+                n, disc = 0, 0
+            rows.append({'id': None, 'title': str(t['title']).strip()[:300], 'disc': disc, 'n': n or i + 1,
+                         'duration': 0.0})
+            if len(rows) >= 2000:
+                break
+        title, artist = str(title or '').strip()[:300], str(artist or '').strip()[:300]
+        # a key of its own: what is found for it by titles alone is never taken
+        # for the library album of that name, nor the other way round
+        fp = 'x' + fingerprint(title, artist, len(rows))[1:]
+        discs = [t['disc'] for t in rows if t['disc']]
+        lib = {'id': 'x:' + fp, 'title': title, 'artist': artist, 'artist_id': None, 'year': 0,
+               'compilation': False, 'artwork_track_id': None, 'tracks': rows, 'fingerprint': fp,
+               'disc': max(set(discs), key=discs.count) if discs else 1, 'external': True}
+        with self._external_lock:
+            self._external[fp] = lib
+            self._external.move_to_end(fp)
+            while len(self._external) > 64:
+                self._external.popitem(last=False)
+        return self._album_for(copy.deepcopy(lib), lang, None)
 
     def _album_for(self, lib, lang, overrides):
         """The /api/meta/album answer for a library album, with `overrides`
@@ -3001,6 +3060,8 @@ class MetadataService:
             if overrides:
                 apply_album_overrides(cset, overrides, self._lib_coords(lib) or [])
         people = cset_roles(cset)
+        if lib.get('external'):
+            return people                       # not one of the library's: never listed under a person
         if people or model is not None:
             self.cache.set_appearances(fp, lib['id'], lib['title'], lib['artist'], lib.get('artwork_track_id'),
                                        {k: v[1] for k, v in people.items()})
@@ -3104,10 +3165,12 @@ class MetadataService:
         """The match is keyed by the album's fingerprint (Lyrion renumbers
         albums when the library is scanned from scratch) and remembers the
         album id it was last seen under."""
-        match = dict(match, album_id=lib['id'], title=lib['title'], artist=lib['artist'],
+        external = bool(lib.get('external'))
+        match = dict(match, album_id=None if external else lib['id'], title=lib['title'], artist=lib['artist'],
                      track_count=len(lib['tracks']))
         self.cache.put(f'match:{fp}', match, negative=not match.get('mbid'))
-        self.cache.index_put(lib['id'], lib['title'], lib['artist'], fp)
+        if not external:
+            self.cache.index_put(lib['id'], lib['title'], lib['artist'], fp)
 
     def _release_model(self, ctx, mbid):
         hit = self._fresh(f'release:{mbid}')
@@ -3162,7 +3225,8 @@ class MetadataService:
         track lengths. Returns the match record (mbid None = no confident
         match), candidates included for the manual choice."""
         tracks = lib['tracks']
-        if tracks:
+        external = bool(lib.get('external'))    # no files to read tags from, no track lengths
+        if tracks and not external:
             try:
                 tags = self.lyrion.raw_tags(tracks[0]['id'])
             except LyrionError:
@@ -3210,6 +3274,15 @@ class MetadataService:
                     continue
                 ds = fit[2]
                 c['score'] = ds['score'] if ds else 0
+                if ds is None and external:
+                    # no lengths to compare: the track titles decide
+                    chosen = aligned_media(self._light_media(ctx, c['mbid'], titles=True), fit[0], fit[1])
+                    ts = titles_score([t['title'] for t in tracks],
+                                      [t.get('title') for m in chosen for t in (m.get('tracks') or [])])
+                    c['score'] = ts or 0
+                    if ts is not None and ts >= 75 and (best is None or ts > best[1]['score']):
+                        best = (c, {'score': ts})
+                    continue
                 if duration_accepted(ds) and (best is None or ds['score'] > best[1]['score']):
                     best = (c, ds)
             if best is not None or len(tried) >= 3:
@@ -3231,9 +3304,12 @@ class MetadataService:
         self.cache.put(key, results)
         return results
 
-    def _light_media(self, ctx, mbid):
+    def _light_media(self, ctx, mbid, titles=False):
+        """A release's media with their tracks' lengths and titles (`titles`:
+        asked again when it was kept before the titles were)."""
         hit = self._fresh(f'light:{mbid}')
-        if hit is not None and not hit[2]:
+        if hit is not None and not hit[2] and not (
+                titles and any('title' not in t for m in hit[0] for t in m.get('tracks') or [])):
             return hit[0]
         try:
             data = self._mb(ctx, f'release/{mbid}', inc='recordings')
@@ -3241,7 +3317,8 @@ class MetadataService:
             data = {}
         media = [{'position': m.get('position'), 'format': m.get('format') or '',
                   'track-count': m.get('track-count'),
-                  'tracks': [{'length': t.get('length') or (t.get('recording') or {}).get('length')}
+                  'tracks': [{'length': t.get('length') or (t.get('recording') or {}).get('length'),
+                              'title': t.get('title') or (t.get('recording') or {}).get('title') or ''}
                              for t in m.get('tracks') or []]}
                  for m in data.get('media') or []]
         self.cache.put(f'light:{mbid}', media)
@@ -4015,6 +4092,15 @@ def init_app(app, require_auth, service_getter=None):
         if album_id is None:
             return _bad('album_id required')
         return jsonify(svc().album(album_id, request_lang(request)))
+
+    @app.route('/api/meta/album/external', methods=['POST'])
+    @_guard
+    def album_external():
+        data = request.get_json(silent=True) or {}
+        if not str(data.get('title') or '').strip():
+            return _bad('title required')
+        return jsonify(svc().album_external(data.get('title'), data.get('artist'), data.get('tracks'),
+                                            request_lang(request)))
 
     @app.route('/api/meta/album/candidates', methods=['GET'])
     @_guard
