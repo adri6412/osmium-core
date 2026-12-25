@@ -6161,7 +6161,7 @@ def set_vu_style(style):
 # ──────────────────────────────────────────────────────────────────
 NOWPLAYING_ANIMATION_FILE = '/etc/hifi-player/nowplaying-animation'
 # the scenes the interface ships; the animation store adds more (below)
-NOWPLAYING_ANIMATION_BUILTIN = ('none', 'cd', 'cdfront', 'changer', 'vinyl', 'cassette')
+NOWPLAYING_ANIMATION_BUILTIN = ('none', 'cd', 'cdfront', 'changer', 'vinyl', 'cassette', 'espectro')
 NOWPLAYING_ANIMATION_CHOICES = NOWPLAYING_ANIMATION_BUILTIN
 NOWPLAYING_ANIMATION_DEFAULT = 'none'
 
@@ -6171,7 +6171,10 @@ NOWPLAYING_ANIMATION_DEFAULT = 'none'
 # can never list or install a scene under one of them.
 NOWPLAYING_ANIMATION_SEASONAL = ('fireplace',)
 NOWPLAYING_ANIMATION_SEASONAL_NAMES = {'fireplace': {'en': 'Fireplace', 'it': 'Caminetto'}}
-NOWPLAYING_ANIMATION_RESERVED = NOWPLAYING_ANIMATION_BUILTIN + NOWPLAYING_ANIMATION_SEASONAL
+# 'nixie' is the full-screen clock look (see CLOCK_STYLE_* below), not an
+# animation; reserved here too so a store pack can never list or install a
+# scene under that id.
+NOWPLAYING_ANIMATION_RESERVED = NOWPLAYING_ANIMATION_BUILTIN + NOWPLAYING_ANIMATION_SEASONAL + ('nixie',)
 
 
 def _season_today():
@@ -6256,6 +6259,53 @@ def set_nowplaying_animation(animation):
         return {'success': False, 'animation': get_nowplaying_animation()['animation'],
                 'code': 'prefs.saveFailed', 'message': _t('prefs.saveFailed', _lang())}
     return {'success': True, 'animation': animation}
+
+
+# ──────────────────────────────────────────────────────────────────
+#  Clock style: the full-screen clock (the screensaver and the Now
+#  Playing clock) shows either the classic digits or the Nixie-tube
+#  clock. This is NOT a Now Playing animation — it is kept out of the
+#  animation lists and the store — just an alternative look for the
+#  built-in clock, selectable from Settings. ABSENT, unreadable or
+#  unknown content means "classic". Persisted like the choices above so
+#  it is reachable from the web admin on a headless unit.
+# ──────────────────────────────────────────────────────────────────
+CLOCK_STYLE_FILE = '/etc/hifi-player/clock-style'
+CLOCK_STYLE_CHOICES = ('classic', 'nixie')
+CLOCK_STYLE_DEFAULT = 'classic'
+
+_I18N_MESSAGES.setdefault('prefs.clockStyleUnknown',
+                          {'en': 'That clock style is not available', 'it': 'Questo stile di orologio non è disponibile'})
+
+def get_clock_style():
+    """Return { style, choices }. style is 'classic' (default) or 'nixie'."""
+    style = CLOCK_STYLE_DEFAULT
+    try:
+        with open(CLOCK_STYLE_FILE) as f:
+            style = f.read(32).strip()
+    except Exception:
+        pass
+    if style not in CLOCK_STYLE_CHOICES:
+        style = CLOCK_STYLE_DEFAULT
+    return {'style': style, 'choices': list(CLOCK_STYLE_CHOICES)}
+
+def set_clock_style(style):
+    """Persist the clock-style choice ('classic' or 'nixie')."""
+    if not isinstance(style, str) or style.strip() not in CLOCK_STYLE_CHOICES:
+        return {'success': False, 'style': get_clock_style()['style'],
+                'code': 'prefs.clockStyleUnknown', 'message': _t('prefs.clockStyleUnknown', _lang())}
+    style = style.strip()
+    try:
+        os.makedirs(os.path.dirname(CLOCK_STYLE_FILE), exist_ok=True)
+        tmp = CLOCK_STYLE_FILE + '.tmp'
+        with open(tmp, 'w') as f:
+            f.write(style + '\n')
+        os.replace(tmp, CLOCK_STYLE_FILE)
+    except Exception:
+        log.exception("set_clock_style: persist failed")
+        return {'success': False, 'style': get_clock_style()['style'],
+                'code': 'prefs.saveFailed', 'message': _t('prefs.saveFailed', _lang())}
+    return {'success': True, 'style': style}
 
 # ──────────────────────────────────────────────────────────────────
 #  VU meter store: more skins, downloaded on demand from
@@ -12128,6 +12178,18 @@ def api_set_nowplaying_animation():
     if result['success']:
         return jsonify(result)
     return jsonify(result), (400 if result.get('code') == 'prefs.animationUnknown' else 500)
+
+@app.route('/clock_style', methods=['GET'])
+def api_clock_style():
+    return jsonify(get_clock_style())
+
+@app.route('/clock_style', methods=['POST'])
+def api_set_clock_style():
+    data = request.get_json(silent=True)
+    result = set_clock_style(data.get('style') if isinstance(data, dict) else None)
+    if result['success']:
+        return jsonify(result)
+    return jsonify(result), (400 if result.get('code') == 'prefs.clockStyleUnknown' else 500)
 
 @app.route('/vu_store', methods=['GET'])
 def api_vu_store():

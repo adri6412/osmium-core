@@ -165,6 +165,7 @@ Item {
         { id: "playback", icon: "sliders", key: "settings.sections.playback" },
         { id: "vuMeters", icon: "audio-lines", key: "settings.sections.vuMeters" },
         { id: "animations", icon: "disc-3", key: "settings.sections.animations" },
+        { id: "clock", icon: "clock", key: "settings.sections.clock" },
         { id: "uiMotion", icon: "move", key: "settings.sections.uiMotion" },
         { id: "library", icon: "library", key: "settings.sections.library" },
         { id: "multiroom", icon: "speaker", key: "settings.sections.multiroom" },
@@ -199,7 +200,7 @@ Item {
     readonly property var groups: [
         { id: "music", icon: "library", secs: ["library", "sources", "cdRip", "playback", "multiroom", "alarm", "recommend"] },
         { id: "sound", icon: "volume-2", secs: ["audio", "audioAdvanced", "zones", "btSpeakers", "extPlayers", "roon"] },
-        { id: "look", icon: "monitor", secs: ["language", "uiMotion", "vuMeters", "animations", "uiResolution", "uiScreens", "uiRefresh", "displayMode", "pointer"] },
+        { id: "look", icon: "monitor", secs: ["language", "uiMotion", "vuMeters", "animations", "clock", "uiResolution", "uiScreens", "uiRefresh", "displayMode", "pointer"] },
         { id: "control", icon: "remote", secs: ["remote", "webRemote", "webRemoteIos"] },
         { id: "network", icon: "wifi", secs: ["network", "ssh"] },
         { id: "system", icon: "info", secs: ["timezone", "systemInfo", "updates", "systemControls", "systemTweaks", "thirdPartyNotices"] }]
@@ -264,6 +265,7 @@ Item {
         property var btFound: []
         property var vuStyles: []                                   // [{id, name:{en,it}}]; the choice is Player.vuStyle
         property string npAnimation: "none"                         // Now Playing animation with the VU meters off
+        property string clockStyle: "classic"                       // the full-screen clock look: "classic" or "nixie"
         // VU meter store (api_server /vu_store): the full list only while the
         // section is open, the count of news for the dot on its row always
         property var vuStore: ({ skins: [], checking: false, busy: false, error: null, loaded: false })
@@ -509,6 +511,7 @@ Item {
             get(api("/vu_meter"), function(d) { vuMeter = d.enabled !== false })
             get(api("/vu_style"), function(d) { vuStyles = d.styles || [] })
             get(api("/nowplaying_animation"), function(d) { npAnimation = str(d, "animation", "none"); storeAnims = d.store || []; seasonalAnims = d.seasonal || [] })
+            get(api("/clock_style"), function(d) { clockStyle = str(d, "style", "classic") })
             get(api("/anim_store?summary=1"), function(d) { animStoreNew = Number(d.new || 0) + Number(d.updates || 0) })
             get(api("/vu_store?summary=1"), function(d) { vuStoreNew = Number(d.new || 0) + Number(d.updates || 0) })
             get(api("/player_enabled"), function(d) { playerEnabled = d.enabled !== false })
@@ -1194,6 +1197,7 @@ Item {
             case "playback": secPlayback(); break
             case "vuMeters": secVuMeters(); break
             case "animations": secAnimations(); break
+            case "clock": secClock(); break
             case "uiMotion": secUiMotion(); break
             case "library": secLibrary(); break
             case "multiroom": secMultiroom(); break
@@ -1919,7 +1923,7 @@ Item {
             action(Tr.t("settings.animations.turnOffVu"), "anim_vu_off", "accent")
         } else {
             // the built-in scenes, the seasonal ones on offer, then the store ones
-            var kinds = ["none", "cd", "cdfront", "changer", "vinyl", "cassette"].map(function(k) {
+            var kinds = ["none", "cd", "cdfront", "changer", "vinyl", "cassette", "espectro"].map(function(k) {
                 return { id: k, label: Tr.t("settings.animations." + k) }
             })
             for (var q = 0; q < cfg.seasonalAnims.length; q++)
@@ -1949,6 +1953,18 @@ Item {
         for (var i = 0; i < OPT.length; i++) {
             var r = option(Tr.t("settings.uiMotion.option." + OPT[i]), Tr.t("settings.uiMotion.optionHelp." + OPT[i]),
                            OPT[i], Theme.motionLevel === OPT[i], "ui_motion")
+            r.style = "border"; r.hh = 62
+        }
+    }
+    // The full-screen clock look (the screensaver): the classic digits or the
+    // Nixie-tube clock. Not a Now Playing animation — just a different face for
+    // the built-in clock. Takes effect the next time the clock comes up.
+    function secClock() {
+        help("settings.clock.help")
+        var OPT = ["classic", "nixie"]
+        for (var i = 0; i < OPT.length; i++) {
+            var r = option(Tr.t("settings.clock.option." + OPT[i]), Tr.t("settings.clock.optionHelp." + OPT[i]),
+                           OPT[i], cfg.clockStyle === OPT[i], "clock_style")
             r.style = "border"; r.hh = 62
         }
     }
@@ -3039,6 +3055,7 @@ Item {
         case "open_animations": openSection("animations"); return
         case "open_audio_advanced": openSection("audioAdvanced"); backTo = "audio"; return
         case "ui_motion": Sys.setConf("ui-motion", arg); Theme.motionLevel = arg; break
+        case "clock_style": post(A("/clock_style"), { style: arg }); Sys.setConf("clock-style", arg); cfg.clockStyle = arg; break
         case "anim_vu_off": post(A("/vu_meter"), { enable: false }); cfg.vuMeter = false; Player.vuEnabled = false; break
         case "np_anim":
             post(A("/nowplaying_animation"), { animation: arg }); cfg.npAnimation = arg; Player.npAnimation = arg

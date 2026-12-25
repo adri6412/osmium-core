@@ -697,6 +697,7 @@
       "playback": "Riproduzione",
       "vuMeters": "VU meter",
       "animations": "Animazioni",
+      "clock": "Orologio",
       "library": "Libreria",
       "dsp": "DSP / Equalizzatore",
       "multiroom": "Lyrion Music Server",
@@ -768,6 +769,7 @@
       "cassette": "Musicassetta",
       "cdfront": "Lettore CD",
       "changer": "Caricatore CD",
+      "espectro": "Spettro",
       "fireplace": "Caminetto",
       "seasonNotice": "Buon Natale! Fino al 6 gennaio la schermata In riproduzione può mostrare un caminetto con le fiamme che danzano con la musica.",
       "seasonOn": "Attiva",
@@ -778,6 +780,17 @@
       "storeEmpty": "Al momento non ci sono altre animazioni da scaricare.",
       "storeCheck": "Controlla di nuovo",
       "removeConfirm": "Rimuovere l'animazione «{name}» da questo apparecchio? Potrai scaricarla di nuovo in seguito."
+    },
+    "clock": {
+      "help": "L'orologio a schermo intero che compare dopo un minuto di quiete, o quando lo alzi dalla schermata \"in riproduzione\". Scegli come appare.",
+      "option": {
+        "classic": "Classico",
+        "nixie": "Valvole Nixie"
+      },
+      "optionHelp": {
+        "classic": "Grandi cifre semplici",
+        "nixie": "Valvole Nixie luminose"
+      }
     },
     "uiMotion": {
       "help": "Quanto lo schermo si muove quando lo tocchi. Il movimento è breve e si ferma da solo, quindi non pesa quasi nulla sulla scheda video; abbassalo se preferisci l’interfaccia ferma.",

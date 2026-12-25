@@ -697,6 +697,7 @@
       "playback": "Playback",
       "vuMeters": "VU Meters",
       "animations": "Animations",
+      "clock": "Clock",
       "library": "Library",
       "dsp": "DSP / Equalizer",
       "multiroom": "Lyrion Music Server",
@@ -768,6 +769,7 @@
       "cassette": "Cassette",
       "cdfront": "CD player",
       "changer": "CD changer",
+      "espectro": "Spectrum",
       "fireplace": "Fireplace",
       "seasonNotice": "Merry Christmas! Until 6 January the Now Playing screen can show a fireplace whose flames dance with the music.",
       "seasonOn": "Turn it on",
@@ -778,6 +780,17 @@
       "storeEmpty": "There are no other animations to download at the moment.",
       "storeCheck": "Check again",
       "removeConfirm": "Remove the animation “{name}” from this device? You can download it again later."
+    },
+    "clock": {
+      "help": "The full-screen clock that appears after a minute of quiet, or when you raise it from Now Playing. Choose how it looks.",
+      "option": {
+        "classic": "Classic",
+        "nixie": "Nixie tubes"
+      },
+      "optionHelp": {
+        "classic": "Large plain digits",
+        "nixie": "Glowing Nixie valve tubes"
+      }
     },
     "uiMotion": {
       "help": "How much the screen moves when you touch it. The movement is short and stops by itself, so it costs the graphics chip next to nothing; turn it down if you prefer the interface to stand still.",

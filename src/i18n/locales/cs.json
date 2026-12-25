@@ -697,6 +697,7 @@
       "playback": "Přehrávání",
       "vuMeters": "VU metry",
       "animations": "Animace",
+      "clock": "Hodiny",
       "library": "Knihovna",
       "dsp": "DSP / ekvalizér",
       "multiroom": "Hudební server Lyrion",
@@ -768,6 +769,7 @@
       "cassette": "Kazeta",
       "cdfront": "CD přehrávač",
       "changer": "CD měnič",
+      "espectro": "Spektrum",
       "fireplace": "Krb",
       "seasonNotice": "Veselé Vánoce! Až do 6. ledna může obrazovka Právě hraje zobrazovat krb, jehož plameny tančí do hudby.",
       "seasonOn": "Zapnout",
@@ -778,6 +780,17 @@
       "storeEmpty": "Momentálně nejsou k dispozici žádné další animace ke stažení.",
       "storeCheck": "Zkontrolovat znovu",
       "removeConfirm": "Opravdu chcete z tohoto zařízení odebrat animaci „{name}“? Později si ji můžete znovu stáhnout."
+    },
+    "clock": {
+      "help": "Celoobrazovkové hodiny, které se objeví po minutě klidu nebo když je vyvoláte z obrazovky Právě hraje. Vyberte, jak vypadají.",
+      "option": {
+        "classic": "Klasické",
+        "nixie": "Nixie trubice"
+      },
+      "optionHelp": {
+        "classic": "Velké jednoduché číslice",
+        "nixie": "Zářící Nixie trubice"
+      }
     },
     "uiMotion": {
       "help": "Jak moc se obrazovka pohybuje při dotyku. Pohyb je krátký a sám se zastaví, takže grafický čip téměř nezatěžuje. Pokud dáváte přednost nehybnému rozhraní, můžete jej omezit.",

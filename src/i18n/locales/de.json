@@ -697,6 +697,7 @@
       "playback": "Wiedergabe",
       "vuMeters": "VU-Meter",
       "animations": "Animationen",
+      "clock": "Uhr",
       "library": "Bibliothek",
       "dsp": "DSP / Equalizer",
       "multiroom": "Lyrion Music Server",
@@ -768,6 +769,7 @@
       "cassette": "Kassette",
       "cdfront": "CD-Player",
       "changer": "CD-Wechsler",
+      "espectro": "Spektrum",
       "fireplace": "Kamin",
       "seasonNotice": "Frohe Weihnachten! Bis zum 6. Januar kann der Wiedergabebildschirm einen Kamin zeigen, dessen Flammen zur Musik tanzen.",
       "seasonOn": "Einschalten",
@@ -778,6 +780,17 @@
       "storeEmpty": "Es stehen derzeit keine weiteren Animationen zum Herunterladen bereit.",
       "storeCheck": "Noch einmal überprüfen",
       "removeConfirm": "Die Animation „{name}“ von diesem Gerät entfernen? Du kannst sie später erneut herunterladen."
+    },
+    "clock": {
+      "help": "Die Vollbild-Uhr, die nach einer Minute Ruhe erscheint oder wenn du sie im Wiedergabebildschirm aufrufst. Wähle ihr Aussehen.",
+      "option": {
+        "classic": "Klassisch",
+        "nixie": "Nixie-Röhren"
+      },
+      "optionHelp": {
+        "classic": "Große schlichte Ziffern",
+        "nixie": "Leuchtende Nixie-Röhren"
+      }
     },
     "uiMotion": {
       "help": "Wie stark sich der Bildschirm bei Berührung bewegt. Die Bewegung ist kurz und stoppt von selbst, sodass sie den Grafikchip so gut wie gar nicht belastet; schalte sie aus, wenn du möchtest, dass die Benutzeroberfläche unbewegt bleibt.",

@@ -15,8 +15,17 @@ Item {
     property bool manual: false
     property bool closing: false
     property real shownAt: 0
+    property real devScale: 1
     visible: active
     anchors.fill: parent
+
+    // The look of the clock: "classic" (the digits below) or "nixie" (the
+    // Nixie-tube clock, ClockNixie.qml). Chosen in Settings → Clock, persisted
+    // in /etc/hifi-player/clock-style (api_server /clock_style); re-read each
+    // time the clock comes up, so a change takes effect the next time it shows.
+    property string clockStyle: "classic"
+    function refreshClockStyle() { clockStyle = Sys.conf("clock-style", "classic") }
+    Component.onCompleted: refreshClockStyle()
 
     property real fade: 0
     Behavior on fade { NumberAnimation { duration: Theme.dur(1000); easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeInOut } }
@@ -31,6 +40,7 @@ Item {
     readonly property bool covering: active && !closing && fade >= 0.999
     function show(man) {
         if (active && !closing) return
+        refreshClockStyle()
         active = true; closing = false; manual = !!man
         shownAt = Sys.now(); driftIdx = 0; dx = 0; dy = 0
         fade = 1
@@ -114,8 +124,29 @@ Item {
             }
         }
     }
+    // the Nixie-tube clock, when chosen: hosted here like a scene, the same
+    // inputs a built-in animation gets. Its own date-tap stays covered by the
+    // dismiss MouseArea below, so a touch wakes the screen as with the classic
+    // clock. The classic digits are hidden while this is up.
+    Loader {
+        anchors.fill: parent
+        opacity: root.fade
+        // only while the clock is on screen (or fading), so its images are not
+        // kept decoded in the background; loaded off the main thread so raising
+        // the clock never hitches
+        asynchronous: true
+        active: root.clockStyle === "nixie" && (root.active || root.fade > 0)
+        source: active ? Qt.resolvedUrl("ClockNixie.qml") : ""
+        onLoaded: {
+            item.assetsBase = "file://" + Sys.assets + "/clock/nixie/"
+            item.devScale = Qt.binding(function() { return root.devScale })
+            item.live = Qt.binding(function() { return !root.closing })
+            item.active = Qt.binding(function() { return root.active })
+        }
+    }
     Item {
         anchors.fill: parent
+        visible: root.clockStyle !== "nixie"
         opacity: root.fade
         readonly property real cy: height / 2 - 40
         Row {

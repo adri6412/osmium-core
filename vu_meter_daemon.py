@@ -99,8 +99,7 @@ class SqueezeliteVisualizer:
         # We want to send 32 bars to the frontend
         self.num_bars = 32
         self.last_spectrum = None
-        self._spec_plan_key = None
-        self._spec_plan = None
+        self._hann_cache = {}
 
         # Track the last known buffer index to detect playback state
         # instead of relying on the running boolean flag which may be incorrectly aligned.
@@ -344,6 +343,7 @@ class SqueezeliteVisualizer:
                 dop_stereo = self._decode_dop(raw_samples, num_samples)
                 if dop_stereo is not None:
                     left_env, right_env = dop_stereo
+                    self.last_spectrum = self._dsd_spectrum('dop', buf_index, rate)
                     return (self._bucket_rms(left_env, bars_per_channel),
                             self._bucket_rms(right_env, bars_per_channel))
 
@@ -352,6 +352,7 @@ class SqueezeliteVisualizer:
                 if rate >= _NATIVE_DSD_MIN_RATE:
                     native = self._decode_native_dsd(buf, rate)
                     if native is not None:
+                        self.last_spectrum = self._dsd_spectrum('native', buf_index, rate)
                         return (self._bucket_rms(native[0], bars_per_channel),
                                 self._bucket_rms(native[1], bars_per_channel))
                 try:
@@ -387,63 +388,137 @@ class SqueezeliteVisualizer:
     _MAX_DB = -5.0
 
     # Spectrum for the Now Playing scenes: SPECTRUM_BANDS log-spaced bands
-    # between these two frequencies, low to high.
+    # between these two frequencies, low to high. Fed to Vu.spectrum and drawn
+    # by the built-in scenes (Caminetto, Spettro). Always 16 bands / 0..100,
+    # whatever the source (PCM or decoded DSD), so every consumer sees one
+    # contract.
     SPECTRUM_BANDS = 16
     _SPEC_F_LO = 40.0
     _SPEC_F_HI = 16000.0
-    # FFT length, in L/R pairs. Bins must stay under ~24 Hz to keep the
-    # lowest bands apart (40-58 Hz, 58-85 Hz), so hi-res rates read a longer
-    # window and average it down to this length first: same resolution and
-    # the same cost per frame at any rate.
-    _SPEC_FFT = 2048
-    _SPEC_MAX_BIN_HZ = 24.0
+    # Dual-window analysis (ported from the espectro analyser): bass needs a
+    # long FFT window for frequency resolution, mids/treble a short one for
+    # time response. Bands below _SPEC_XOVER_HZ read the long window, the rest
+    # the short one. The long window is capped so one frame stays cheap on the
+    # Pi.
+    _SPEC_XOVER_HZ = 350.0
+    _SPEC_LONG_MAX = 8192
+    _SPEC_SHORT = 2048
+    _SPEC_SHORT_HI = 4096          # at effective rates above 50 kHz
 
-    def _spectrum_plan(self, rate, pairs):
-        """(Hann window, band index of every rfft bin or -1), cached per
-        (rate, window length)."""
-        key = (rate, pairs)
-        if self._spec_plan_key != key:
-            freqs = np.fft.rfftfreq(pairs, 1.0 / rate)
-            edges = np.geomspace(self._SPEC_F_LO, self._SPEC_F_HI, self.SPECTRUM_BANDS + 1)
-            band = np.searchsorted(edges, freqs, side='right') - 1
-            band[(freqs < edges[0]) | (freqs >= edges[-1])] = -1
-            self._spec_plan = (np.hanning(pairs), band)
-            self._spec_plan_key = key
-        return self._spec_plan
+    def _hann(self, n):
+        """Hann window of length n, cached. np.hanning(n+1)[:n] is the periodic
+        window the espectro analyser used."""
+        w = self._hann_cache.get(n)
+        if w is None:
+            w = np.hanning(n + 1)[:n]
+            self._hann_cache[n] = w
+        return w
 
-    def _spectrum(self, buf_index, rate):
-        """SPECTRUM_BANDS ints 0..100 (low to high) for the PCM squeezelite
-        wrote last, on the same dB scale as the levels; None if the window
-        can't be read. Needs numpy.
+    def _power(self, x, n, rate):
+        """Mean per-bin power of the last n frames of x (numpy [N, C] float on
+        the +/-32767 scale), L and R averaged as powers (so out-of-phase
+        content doesn't cancel). A full-scale sine reads ~1.0 in its bin."""
+        n = min(n, x.shape[0])
+        xs = x[-n:] / 32768.0
+        esp = np.fft.rfft(xs * self._hann(n)[:, None], axis=0)
+        p = (esp.real ** 2 + esp.imag ** 2) / (n / 4.0) ** 2
+        return p.mean(axis=1)
 
-        Each band is the power of its FFT bins, L and R averaged (as powers,
-        so out-of-phase content doesn't cancel), as an RMS like the levels:
-        a lone sine reads the same in its band as on the needle."""
+    def _spectrum_from_samples(self, x, rate):
+        """SPECTRUM_BANDS ints 0..100 (low to high) from a window of samples,
+        shared by the PCM path and the decoded-DSD path. x: numpy [N, C] float
+        on the +/-32767 scale (real PCM pairs, or L/R DSD envelopes). rate: the
+        sample rate of x (the decimated envelope rate for DSD). None if there
+        aren't enough samples. Needs numpy.
+
+        Dual-window band power (espectro Analisador.bandas): a long window for
+        bass, a short one from _SPEC_XOVER_HZ up; when a band spans fewer than
+        3 bins its geometric-centre bin is interpolated instead of summed. A
+        full-scale sine reads ~0 dBFS, then dB maps to percent on the same
+        scale and gamma as the meters."""
         if rate <= 0:
             rate = 44100
-        n = self._SPEC_FFT
-        step = 1
-        while rate / step / n > self._SPEC_MAX_BIN_HZ and n * step * 4 <= self.buf_size:
-            step *= 2
-        raw = self._read_latest(buf_index, n * step * 2)
-        if raw is None or len(raw) != n * step * 4:
+        total = x.shape[0]
+        if total < 32:
             return None
-        stereo = np.frombuffer(raw, dtype='<i2').reshape(n * step, 2).astype(np.float64)
-        if step > 1:        # box average, as strided adds (cheaper than mean(axis))
-            stereo = sum(stereo[i::step] for i in range(step)) / step
-        window, band = self._spectrum_plan(rate // step, n)
-        mag = np.abs(np.fft.rfft(stereo * window[:, None], axis=0))
-        power = (mag * mag).mean(axis=1)
-        keep = band >= 0
-        bands = np.bincount(band[keep], weights=power[keep], minlength=self.SPECTRUM_BANDS)
-        # A sine of amplitude A (RMS A/sqrt(2)) peaks at A*N/4 under a Hann
-        # window and its three bins hold 1.5x that peak's power.
-        full_scale = (32767.0 * n / 4.0) ** 2 * 1.5 * 2.0
+        longo = min(total, self._SPEC_LONG_MAX)
+        curto = min(total, self._SPEC_SHORT if rate <= 50000 else self._SPEC_SHORT_HI)
+        pl = self._power(x, longo, rate)
+        pc = self._power(x, curto, rate)
+        edges = np.geomspace(self._SPEC_F_LO, self._SPEC_F_HI, self.SPECTRUM_BANDS + 1)
+        nyq = rate / 2.0
+        out = np.empty(self.SPECTRUM_BANDS)
+        for i in range(self.SPECTRUM_BANDS):
+            lo, hi = edges[i], edges[i + 1]
+            if lo >= nyq:
+                out[i] = 0.0
+                continue
+            p, n = (pl, longo) if lo < self._SPEC_XOVER_HZ else (pc, curto)
+            raia = rate / n                     # bin width, Hz
+            a = int(math.ceil(lo / raia))
+            b = int(math.ceil(min(hi, nyq) / raia))
+            soma = p[a:b].sum() / 1.5 if b > a else 0.0
+            # band narrower than a bin: interpolate its geometric-centre bin
+            c = math.sqrt(lo * hi) / raia
+            k = min(max(int(c), 0), len(p) - 2)
+            meio = p[k] + (p[k + 1] - p[k]) * min(1.0, c - k)
+            out[i] = max(soma, meio) if b - a < 3 else soma
         with np.errstate(divide='ignore'):
-            db = 10.0 * np.log10(bands / full_scale)
+            db = 10.0 * np.log10(out + 1e-12)
         percent = np.clip((db - self._MIN_DB) / (self._MAX_DB - self._MIN_DB) * 100.0, 0.0, 100.0)
         percent = np.power(percent / 100.0, 1.2) * 100.0
-        return [int(x) for x in percent]
+        return [int(v) for v in percent]
+
+    def _spectrum(self, buf_index, rate):
+        """Spectrum of the PCM squeezelite wrote last; None if the window can't
+        be read. Reads a long window so the bass bands have resolution, then
+        defers to _spectrum_from_samples."""
+        pairs = min(self._SPEC_LONG_MAX, max(1, self.buf_size // 4))
+        raw = self._read_latest(buf_index, pairs * 2)
+        if raw is None:
+            return None
+        got = len(raw) // 4
+        if got < 64:
+            return None
+        stereo = np.frombuffer(raw, dtype='<i2', count=got * 2).reshape(got, 2).astype(np.float64)
+        return self._spectrum_from_samples(stereo, rate)
+
+    def _dsd_spectrum(self, kind, buf_index, rate):
+        """Spectrum from a decoded DSD envelope, so DSD playback drives the
+        scenes too. `kind` is 'dop' or 'native' (already detected on the
+        levels window). Re-reads a longer window and decodes it the same way
+        the meters do, so the bass bands have more than the ~500 frames the
+        levels use. The effective (decimated) envelope rate is derived from how
+        many envelope samples the window produced. None if the longer window
+        no longer decodes as DSD or numpy is missing."""
+        if np is None:
+            return None
+        try:
+            pairs = min(self._SPEC_LONG_MAX, max(1, self.buf_size // 4))
+            raw = self._read_latest(buf_index, pairs * 2)
+            if raw is None:
+                return None
+            got_pairs = len(raw) // 4
+            if got_pairs < 64:
+                return None
+            if kind == 'dop':
+                dec = self._decode_dop(raw, got_pairs * 2)
+            else:
+                buf = np.frombuffer(raw, dtype='<i2', count=got_pairs * 2)
+                dec = self._decode_native_dsd(buf, rate)
+            if dec is None:
+                return None
+            left_env, right_env = dec
+            n = min(len(left_env), len(right_env))
+            if n < 32:
+                return None
+            env = np.column_stack((np.asarray(left_env[:n], dtype=np.float64),
+                                   np.asarray(right_env[:n], dtype=np.float64)))
+            eff_rate = n * rate / got_pairs     # envelope samples over the window's seconds
+            return self._spectrum_from_samples(env, eff_rate)
+        except Exception as e:
+            print(f"DSD spectrum failed: {e}")
+            return None
 
     def _zero_levels(self):
         """(left, right) all-zero levels in the current stereo payload shape."""

@@ -725,6 +725,7 @@ Item {
     Screensaver {
         id: screensaver
         anchors.fill: parent
+        devScale: app.devicePixelScale
         // un minuto senza tocchi e niente in riproduzione (era 5, come App.jsx)
         idleMs: 60 * 1000
         lastInput: app.lastInput

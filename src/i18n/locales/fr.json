@@ -694,6 +694,7 @@
       "playback": "Lecture",
       "vuMeters": "Vumètres",
       "animations": "Animations",
+      "clock": "Horloge",
       "library": "Bibliothèque",
       "dsp": "DSP / Égaliseur",
       "multiroom": "Lyrion Music Server",
@@ -765,6 +766,7 @@
       "cassette": "Cassette",
       "cdfront": "Lecteur CD",
       "changer": "Changeur de CD",
+      "espectro": "Spectre",
       "fireplace": "Cheminée",
       "seasonNotice": "Joyeux Noël ! Jusqu'au 6 janvier, l'écran de lecture peut afficher une cheminée dont les flammes dansent avec la musique.",
       "seasonOn": "Activer",
@@ -775,6 +777,17 @@
       "storeEmpty": "Il n'y a aucune autre animation à télécharger pour le moment.",
       "storeCheck": "Vérifier à nouveau",
       "removeConfirm": "Retirer l'animation « {name} » de cet appareil ? Vous pourrez la télécharger à nouveau plus tard."
+    },
+    "clock": {
+      "help": "L'horloge plein écran qui apparaît après une minute de calme, ou lorsque vous l'affichez depuis l'écran Lecture en cours. Choisissez son apparence.",
+      "option": {
+        "classic": "Classique",
+        "nixie": "Tubes Nixie"
+      },
+      "optionHelp": {
+        "classic": "Grands chiffres simples",
+        "nixie": "Tubes Nixie lumineux"
+      }
     },
     "uiMotion": {
       "help": "À quel point l'écran bouge quand vous le touchez. Le mouvement est bref et s'arrête tout seul, il ne coûte donc presque rien au processeur graphique ; réduisez-le si vous préférez une interface immobile.",

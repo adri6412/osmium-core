@@ -29,6 +29,8 @@ sudo cp -r "$ASSETS_SRC"/. "$ASSETS/"
 [ -d "$(dirname "$0")/assets/vu" ] && sudo cp -r "$(dirname "$0")/assets/vu" "$ASSETS/"
 # Now Playing animations (CD, vinyl, cassette), same reason
 [ -d "$(dirname "$0")/assets/anim" ] && sudo cp -r "$(dirname "$0")/assets/anim" "$ASSETS/"
+# full-screen clock looks (Nixie), an alternative to the classic screensaver clock
+[ -d "$(dirname "$0")/assets/clock" ] && sudo cp -r "$(dirname "$0")/assets/clock" "$ASSETS/"
 # and the status plate under the cover, over the shared (older) one
 [ -d "$(dirname "$0")/assets/ledbar" ] && sudo cp "$(dirname "$0")"/assets/ledbar/*.png "$ASSETS/"
 sudo cp "$LOCALES_SRC"/*.json "$LOCALES/"
