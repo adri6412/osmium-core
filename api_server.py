@@ -6160,10 +6160,19 @@ def set_vu_style(style):
 #  headless unit); ABSENT, unreadable or unknown content means "none".
 # ──────────────────────────────────────────────────────────────────
 NOWPLAYING_ANIMATION_FILE = '/etc/hifi-player/nowplaying-animation'
-# the scenes the interface ships; the animation store adds more (below)
-NOWPLAYING_ANIMATION_BUILTIN = ('none', 'cd', 'cdfront', 'changer', 'vinyl', 'cassette', 'espectro')
+# the scenes the interface ships; the animation store adds more (below).
+# The single cycling "espectro" scene (one entry, tap to cycle nine styles)
+# became nine separate fixed scenes, each a style of its own; see the legacy
+# map below for installs that still point at the old id.
+NOWPLAYING_ANIMATION_BUILTIN = ('none', 'cd', 'cdfront', 'changer', 'vinyl', 'cassette',
+                                'spectrum-neon', 'spectrum-fire', 'spectrum-mirror', 'spectrum-rainbow',
+                                'spectrum-silver', 'spectrum-stars', 'spectrum-mountain', 'spectrum-dots',
+                                'spectrum-capsules')
 NOWPLAYING_ANIMATION_CHOICES = NOWPLAYING_ANIMATION_BUILTIN
 NOWPLAYING_ANIMATION_DEFAULT = 'none'
+# retired ids mapped to the scene that replaces them, applied when reading the
+# stored choice: 'espectro' (the old cycling scene) opens the first style, Neon.
+NOWPLAYING_ANIMATION_LEGACY = {'espectro': 'spectrum-neon'}
 
 
 # Seasonal scenes: shipped with the interface like the built-in ones, but
@@ -6174,7 +6183,8 @@ NOWPLAYING_ANIMATION_SEASONAL_NAMES = {'fireplace': {'en': 'Fireplace', 'it': 'C
 # 'nixie' is the full-screen clock look (see CLOCK_STYLE_* below), not an
 # animation; reserved here too so a store pack can never list or install a
 # scene under that id.
-NOWPLAYING_ANIMATION_RESERVED = NOWPLAYING_ANIMATION_BUILTIN + NOWPLAYING_ANIMATION_SEASONAL + ('nixie',)
+NOWPLAYING_ANIMATION_RESERVED = (NOWPLAYING_ANIMATION_BUILTIN + NOWPLAYING_ANIMATION_SEASONAL + ('nixie',)
+                                 + tuple(NOWPLAYING_ANIMATION_LEGACY))
 
 
 def _season_today():
@@ -6231,6 +6241,7 @@ def get_nowplaying_animation():
             animation = f.read(64).strip()
     except Exception:
         pass
+    animation = NOWPLAYING_ANIMATION_LEGACY.get(animation, animation)
     store = list_store_animations()
     state = _season_state()
     seasonal = seasonal_animations()

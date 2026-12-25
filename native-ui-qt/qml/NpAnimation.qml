@@ -33,7 +33,15 @@ Item {
     readonly property Item scene: loader.item
 
     readonly property var builtin: ({ cd: "AnimCd.qml", cdfront: "AnimCdFront.qml", changer: "AnimChanger.qml", vinyl: "AnimVinyl.qml", cassette: "AnimCassette.qml",
-                                    fireplace: "AnimFire.qml", espectro: "Espectro.qml" })
+                                    fireplace: "AnimFire.qml", espectro: "Espectro.qml",
+                                    // le nove scene Spettro: la stessa Espectro.qml, ognuna bloccata su uno stile
+                                    "spectrum-neon": "Espectro.qml", "spectrum-fire": "Espectro.qml", "spectrum-mirror": "Espectro.qml",
+                                    "spectrum-rainbow": "Espectro.qml", "spectrum-silver": "Espectro.qml", "spectrum-stars": "Espectro.qml",
+                                    "spectrum-mountain": "Espectro.qml", "spectrum-dots": "Espectro.qml", "spectrum-capsules": "Espectro.qml" })
+    // id scena -> indice dello stile in Espectro.estilos; -1 (assente) = scena a
+    // ciclo legacy "espectro". Passato come `fixedStyle` in inputs().
+    readonly property var espectroStyle: ({ "spectrum-neon": 0, "spectrum-fire": 1, "spectrum-mirror": 2, "spectrum-rainbow": 3,
+                                          "spectrum-silver": 4, "spectrum-stars": 5, "spectrum-mountain": 6, "spectrum-dots": 7, "spectrum-capsules": 8 })
     // a store scene: anim.json's `scene`, a flat .qml name inside its folder
     function storeScene(k) {
         if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(k)) return ""
@@ -99,7 +107,9 @@ Item {
         var o = {
             assetsBase: root.assetsBase, devScale: root.devScale, live: root.live, active: root.active,
             playing: root.playing, hasTrack: root.hasTrack, progress: root.progress, artwork: root.artwork,
-            mediaKey: root.mediaKey, title: root.title, subtitle: root.subtitle
+            mediaKey: root.mediaKey, title: root.title, subtitle: root.subtitle,
+            // per le nove scene Spettro: lo stile fisso (indice); le altre scene lo ignorano
+            fixedStyle: root.espectroStyle[root.kind] !== undefined ? root.espectroStyle[root.kind] : -1
         }
         // The CD changer places the disc playing in its drive as it is
         // created: it must know its discs (which slot holds the album) and
@@ -176,6 +186,11 @@ Item {
     // the frequency bands of the same audio, for a scene that draws a
     // spectrum; empty when there are none (see Vu.spectrum)
     Binding { when: loader.item !== null && loader.item.spectrum !== undefined; target: loader.item; property: "spectrum"; value: root.live ? Vu.spectrum : [] }
+    // lo stile fisso delle nove scene Spettro: tutte caricano Espectro.qml, quindi
+    // passare da una all'altra non cambia `file` (nessun reload) -- questo binding
+    // sposta lo stile a runtime, Espectro.qml ridisegna su onFixedStyleChanged
+    Binding { when: loader.item !== null && loader.item.fixedStyle !== undefined; target: loader.item; property: "fixedStyle"
+              value: root.espectroStyle[root.kind] !== undefined ? root.espectroStyle[root.kind] : -1 }
     Binding { when: root.display; target: loader.item; property: "trackIndex"; value: !root.live ? -1 : root.discCount ? root.discTrack : Player.index }
     Binding { when: root.display; target: loader.item; property: "trackTotal"; value: !root.live ? 0 : root.discCount ? root.discLen : Player.total }
     // The changer counts the tracks of the disc playing, not of the whole

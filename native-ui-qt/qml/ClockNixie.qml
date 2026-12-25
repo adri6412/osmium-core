@@ -52,7 +52,11 @@ Item {
 
     component Figura: Image {
         property string arquivo: ""
-        source: arquivo !== "" ? root.assetsBase + arquivo : ""
+        // Wait for the host to set assetsBase: the screensaver's Loader is
+        // asynchronous, so the images are evaluated once with an empty base
+        // (a failed "tubo.png" load) before onLoaded assigns it. Guard it so
+        // they only resolve once the real base is in, no stray load errors.
+        source: (arquivo !== "" && String(root.assetsBase) !== "") ? root.assetsBase + arquivo : ""
         smooth: true
         sourceSize.width: Math.max(1, Math.round(width * root.devScale))
         sourceSize.height: Math.max(1, Math.round(height * root.devScale))

@@ -43,7 +43,10 @@ Item {
             })
         } else {
             // the built-in scenes first, then the seasonal and the store ones
-            var out = ["cd", "cdfront", "changer", "vinyl", "cassette", "espectro"].map(function(k) { return { id: k, label: Tr.t("settings.animations." + k) } })
+            var out = ["cd", "cdfront", "changer", "vinyl", "cassette",
+                       "spectrum-neon", "spectrum-fire", "spectrum-mirror", "spectrum-rainbow",
+                       "spectrum-silver", "spectrum-stars", "spectrum-mountain", "spectrum-dots",
+                       "spectrum-capsules"].map(function(k) { return { id: k, label: Tr.t("settings.animations." + k) } })
             Api.get(api("/nowplaying_animation"), function(ok, d) {
                 if (gen !== root.gen) return
                 // the seasonal ones only while the server offers them

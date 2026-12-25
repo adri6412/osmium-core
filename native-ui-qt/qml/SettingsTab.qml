@@ -1923,7 +1923,10 @@ Item {
             action(Tr.t("settings.animations.turnOffVu"), "anim_vu_off", "accent")
         } else {
             // the built-in scenes, the seasonal ones on offer, then the store ones
-            var kinds = ["none", "cd", "cdfront", "changer", "vinyl", "cassette", "espectro"].map(function(k) {
+            var kinds = ["none", "cd", "cdfront", "changer", "vinyl", "cassette",
+                         "spectrum-neon", "spectrum-fire", "spectrum-mirror", "spectrum-rainbow",
+                         "spectrum-silver", "spectrum-stars", "spectrum-mountain", "spectrum-dots",
+                         "spectrum-capsules"].map(function(k) {
                 return { id: k, label: Tr.t("settings.animations." + k) }
             })
             for (var q = 0; q < cfg.seasonalAnims.length; q++)

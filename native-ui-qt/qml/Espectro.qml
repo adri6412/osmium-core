@@ -35,6 +35,10 @@ Item {
     // le bande dello spettro: 16 valori 0..100 (gravi->acuti), [] quando non
     // ce ne sono (fermo / Bluetooth). Alimentata da NpAnimation (Vu.spectrum).
     property var spectrum: []
+    // quando >= 0, la scena e' una delle nove animazioni "Spettro ·" fisse: usa
+    // quello stile e basta (niente tap per ciclare, niente persistenza). Quando
+    // -1 (uso legacy "espectro"), cicla i nove stili col tocco e li ricorda.
+    property int fixedStyle: -1
 
     readonly property var estilos: [
         { nome: "NEON",     n: 32, vao: 0.26, topo: "#7ffcff", base: "#0a8fd0", pico: "#ffffff", modo: "lr" },
@@ -63,6 +67,31 @@ Item {
     property real nivelL: -90
     property real nivelR: -90
     property real antes: 0
+
+    // La scena vive di Vu.spectrum, ma il demone VU manda i frame solo quando
+    // Vu.active e' vero, e l'host (NowPlaying) accende Vu da se' soltanto per i
+    // VU e per la cassetta. Come AnimFire, la scena si accende Vu da sola finche'
+    // le serve (in scena, con qualcosa che suona) e lo rilascia quando smette o
+    // esce di scena, cosi' lo spettro si muove anche in PCM e in DSD.
+    readonly property bool hasVuHost: typeof Vu !== "undefined"
+    property bool vuForced: false
+    function _syncVu() {
+        if (!hasVuHost) return
+        if (live && active && playing && hasTrack) {
+            vuForced = true
+            if (!Vu.active) Vu.active = true
+        } else if (vuForced) {
+            vuForced = false
+            Vu.active = false
+        }
+    }
+    Connections {
+        target: root.hasVuHost ? Vu : null
+        ignoreUnknownSignals: true
+        function onActiveChanged() {
+            if (!Vu.active && root.live && root.active && root.playing && root.hasTrack) Vu.active = true
+        }
+    }
 
     readonly property string arquivoEstilo: Sys.configDir + "/espectro-style"
 
@@ -148,22 +177,38 @@ Item {
         try { Sys.writeLine(arquivoEstilo, "" + estilo) } catch (err) {}
     }
     function trocar(d) {
+        if (fixedStyle >= 0) return      // scena a stile fisso: niente ciclo
         estilo = (estilo + d + estilos.length) % estilos.length
         zerar(); pintar(); aviso.restart()
         salvarEstilo()
     }
-    onPlayingChanged: ligar()
-    onActiveChanged: if (active) ligar(); else { relogio.stop(); if (live) { zerar(); pintar() } }
+    // passaggio fra due scene Spettro fisse: tutte caricano questo file, l'host
+    // non ricarica, cambia solo fixedStyle -> sposta lo stile a caldo come trocar()
+    onFixedStyleChanged: {
+        if (fixedStyle < 0 || fixedStyle >= estilos.length || fixedStyle === estilo) return
+        estilo = fixedStyle
+        if (!live) exemplo()
+        else { zerar(); pintar() }
+    }
+    onPlayingChanged: { _syncVu(); ligar() }
+    onActiveChanged: { _syncVu(); if (active) ligar(); else { relogio.stop(); if (live) { zerar(); pintar() } } }
+    onLiveChanged: _syncVu()
+    onHasTrackChanged: _syncVu()
     // lo spettro cambia a ogni frame: se qualcosa suona ma il timer si era
     // fermato (barre a riposo), rimettilo in moto
     onSpectrumChanged: if (live && active && playing && !relogio.running) ligar()
     Component.onCompleted: {
+        if (fixedStyle >= 0 && fixedStyle < estilos.length) estilo = fixedStyle
         if (!live) { exemplo(); return }
-        var s = parseInt(Sys.readFile(arquivoEstilo))
-        if (!isNaN(s) && s >= 0 && s < estilos.length) estilo = s
+        if (fixedStyle < 0) {
+            var s = parseInt(Sys.readFile(arquivoEstilo))
+            if (!isNaN(s) && s >= 0 && s < estilos.length) estilo = s
+        }
         zerar()
+        _syncVu()
         ligar()
     }
+    Component.onDestruction: if (vuForced && hasVuHost) Vu.active = false
     Timer { id: relogio; interval: 33; repeat: true; onTriggered: root.passo() }
     Timer { id: aviso; interval: 1800 }
 
@@ -518,11 +563,16 @@ Item {
 
     Text {
         anchors.horizontalCenter: parent.horizontalCenter; y: 19 * root.s
+        // la targhetta col nome stile serve solo nella scena a ciclo (per sapere
+        // su quale stile si e' arrivati); nelle scene fisse e' superflua.
+        visible: root.fixedStyle < 0
         text: root.e.nome; color: "#bfe4ff"; opacity: aviso.running ? 1 : 0.55
         font.pixelSize: Math.max(7, 15 * root.s); font.bold: true; font.letterSpacing: 4 * root.s
     }
+    // il tocco cicla gli stili solo nella scena legacy a ciclo; nelle nove scene
+    // fisse non intercetta nulla, cosi' il tocco sul Now Playing fa il suo corso.
     MouseArea {
-        anchors.fill: parent; enabled: root.live
+        anchors.fill: parent; enabled: root.live && root.fixedStyle < 0
         onClicked: (m) => root.trocar(m.x >= width / 2 ? 1 : -1)
     }
 }
