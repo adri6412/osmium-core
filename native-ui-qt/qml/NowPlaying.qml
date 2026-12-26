@@ -526,6 +526,7 @@ Item {
     }
 
     NpStage {
+        id: npStage
         anchors.fill: parent
         mode: root.staged ? root.stageMode : ""
         animKind: root.stageAnim !== "" ? root.stageAnim : Player.npAnimation
@@ -542,8 +543,13 @@ Item {
     }
     onShownChanged: if (!shown) chooser.close()
 
-    // the meters run for the VU panels, and for the cassette deck's level
-    // meters, here or at full screen (only our own DAC has levels)
+    // the meters run for the VU panels, and for any animation that feeds on the
+    // VU daemon — the cassette deck's level meters, the spectrum scenes, the
+    // fireplace — here or at full screen (only our own DAC has levels). The host
+    // drives Vu.active for the whole time such a scene is shown, so the daemon's
+    // socket stays open and the bars move; the scene no longer has to self-arm,
+    // which used to race with this binding and leave the spectrum frozen.
     Binding { target: Vu; property: "active"; value: root.shown && Player.isOwn && (root.effVu || (root.staged && root.stageMode === "vu")
-                                                     || ((root.effAnim || (root.staged && root.stageMode === "anim")) && Player.npAnimation === "cassette" && root.stageAnim === "")) }
+                                                     || (root.effAnim && !root.staged && npAnim.wantsVu)
+                                                     || (root.staged && root.stageMode === "anim" && npStage.wantsVu)) }
 }

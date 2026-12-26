@@ -116,11 +116,15 @@ Item {
     // as large as the screen allows: from under the close button to just
     // above the track line
     NpAnimation {
+        id: stageAnim
         x: 12; y: 54; width: parent.width - 24; height: parent.height - 102
         kind: root.mode === "anim" ? root.animKind : ""
         active: root.shown && root.mode === "anim"
         devScale: root.devScale
     }
+    // true while a scene that reads the VU daemon (meters / spectrum) is staged,
+    // so NowPlaying keeps Vu.active on for it
+    readonly property bool wantsVu: root.mode === "anim" && stageAnim.wantsVu
 
     RoundButton { x: 20; y: 12; width: 38; height: 38; icon: "minimize-2"; iconSize: 20; onClicked: root.close() }
 }

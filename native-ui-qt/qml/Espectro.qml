@@ -68,30 +68,11 @@ Item {
     property real nivelR: -90
     property real antes: 0
 
-    // La scena vive di Vu.spectrum, ma il demone VU manda i frame solo quando
-    // Vu.active e' vero, e l'host (NowPlaying) accende Vu da se' soltanto per i
-    // VU e per la cassetta. Come AnimFire, la scena si accende Vu da sola finche'
-    // le serve (in scena, con qualcosa che suona) e lo rilascia quando smette o
-    // esce di scena, cosi' lo spettro si muove anche in PCM e in DSD.
-    readonly property bool hasVuHost: typeof Vu !== "undefined"
-    property bool vuForced: false
-    function _syncVu() {
-        if (!hasVuHost) return
-        if (live && active && playing && hasTrack) {
-            vuForced = true
-            if (!Vu.active) Vu.active = true
-        } else if (vuForced) {
-            vuForced = false
-            Vu.active = false
-        }
-    }
-    Connections {
-        target: root.hasVuHost ? Vu : null
-        ignoreUnknownSignals: true
-        function onActiveChanged() {
-            if (!Vu.active && root.live && root.active && root.playing && root.hasTrack) Vu.active = true
-        }
-    }
+    // La scena vive di Vu.spectrum: il demone VU manda i frame solo quando
+    // Vu.active e' vero. Non lo accende la scena (lo faceva, ma andava in
+    // conflitto con l'host): lo tiene acceso NowPlaying finche' una scena che
+    // legge il demone e' in scena (vedi il Binding su Vu in NowPlaying.qml), sia
+    // nel pannello che a schermo intero, cosi' lo spettro si muove in PCM e DSD.
 
     readonly property string arquivoEstilo: Sys.configDir + "/espectro-style"
 
@@ -190,10 +171,8 @@ Item {
         if (!live) exemplo()
         else { zerar(); pintar() }
     }
-    onPlayingChanged: { _syncVu(); ligar() }
-    onActiveChanged: { _syncVu(); if (active) ligar(); else { relogio.stop(); if (live) { zerar(); pintar() } } }
-    onLiveChanged: _syncVu()
-    onHasTrackChanged: _syncVu()
+    onPlayingChanged: ligar()
+    onActiveChanged: { if (active) ligar(); else { relogio.stop(); if (live) { zerar(); pintar() } } }
     // lo spettro cambia a ogni frame: se qualcosa suona ma il timer si era
     // fermato (barre a riposo), rimettilo in moto
     onSpectrumChanged: if (live && active && playing && !relogio.running) ligar()
@@ -205,10 +184,8 @@ Item {
             if (!isNaN(s) && s >= 0 && s < estilos.length) estilo = s
         }
         zerar()
-        _syncVu()
         ligar()
     }
-    Component.onDestruction: if (vuForced && hasVuHost) Vu.active = false
     Timer { id: relogio; interval: 33; repeat: true; onTriggered: root.passo() }
     Timer { id: aviso; interval: 1800 }
 

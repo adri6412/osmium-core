@@ -107,10 +107,12 @@ Item {
         var o = {
             assetsBase: root.assetsBase, devScale: root.devScale, live: root.live, active: root.active,
             playing: root.playing, hasTrack: root.hasTrack, progress: root.progress, artwork: root.artwork,
-            mediaKey: root.mediaKey, title: root.title, subtitle: root.subtitle,
-            // per le nove scene Spettro: lo stile fisso (indice); le altre scene lo ignorano
-            fixedStyle: root.espectroStyle[root.kind] !== undefined ? root.espectroStyle[root.kind] : -1
+            mediaKey: root.mediaKey, title: root.title, subtitle: root.subtitle
         }
+        // per le nove scene Spettro: lo stile fisso (indice). Dato solo a loro:
+        // passarlo alle altre scene (cd, vinile, cassetta...) che non lo
+        // dichiarano fa "Cannot assign to non-existent property fixedStyle".
+        if (root.espectroStyle[root.kind] !== undefined) o.fixedStyle = root.espectroStyle[root.kind]
         // The CD changer places the disc playing in its drive as it is
         // created: it must know its discs (which slot holds the album) and
         // the power from the start. Given only by the bindings below, a
@@ -173,6 +175,13 @@ Item {
     // A scene with a display (the CD players' LCD) also declares the queue
     // position, the time and the repeat / random modes.
     readonly property bool display: loader.item !== null && loader.item.trackIndex !== undefined
+    // The loaded scene feeds on the VU daemon: a level-meter scene (the cassette
+    // declares levelL) or a spectrum scene (espectro / fireplace declare
+    // spectrum). The Now Playing host reads this to keep Vu.active true for the
+    // whole time the scene is shown, so the daemon's socket stays open and the
+    // bars actually move. Without it only the cassette was whitelisted and the
+    // spectrum scenes had to self-activate, which raced with the host binding.
+    readonly property bool wantsVu: loader.item !== null && (loader.item.spectrum !== undefined || loader.item.levelL !== undefined)
     Binding { when: loader.item !== null && loader.item.elapsed !== undefined; target: loader.item; property: "elapsed"; value: root.live ? Player.elapsed : 0 }
     // the track's length in seconds, 0 unknown (a stream): a longer track,
     // more tape on the cassette

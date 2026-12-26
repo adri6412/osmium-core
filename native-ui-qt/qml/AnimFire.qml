@@ -91,31 +91,14 @@ Item {
 
     readonly property bool wantPlay: active && live && playing && hasTrack
 
-    // ── levels: the kiosk only auto-enables its Vu meter for the built-in
-    // cassette scene, so this scene turns Vu on itself while playing and reads
-    // the levels (0..100) from it. No host Vu (dev harness): levelL / levelR.
+    // ── levels: the scene reads the levels (0..100) from the VU daemon for the
+    // flames. Keeping Vu.active on while the scene is shown is the host's job
+    // (NowPlaying's Binding on Vu), panel and full screen alike — the scene no
+    // longer arms Vu itself, which used to fight that binding. No host Vu (dev
+    // harness): levelL / levelR.
     readonly property bool hasVuHost: typeof Vu !== "undefined"
     readonly property real vuL: hasVuHost ? Vu.left : 0
     readonly property real vuR: hasVuHost ? Vu.right : 0
-    property bool vuForced: false
-    function _syncVu() {
-        if (!hasVuHost) return
-        if (active && live && playing && hasTrack) {
-            vuForced = true
-            if (!Vu.active) Vu.active = true
-        } else if (vuForced) {
-            vuForced = false
-            Vu.active = false
-        }
-    }
-    Connections {
-        target: root.hasVuHost ? Vu : null
-        ignoreUnknownSignals: true
-        function onActiveChanged() {
-            if (!Vu.active && root.active && root.live && root.playing && root.hasTrack)
-                Vu.active = true
-        }
-    }
 
     // the capture harness calls this; nothing to reveal
     function press(which) {}
@@ -187,7 +170,6 @@ Item {
     }
 
     function _restate() {
-        _syncVu()
         if (!live || !active) {
             fireTimer.stop()                  // final still pose, no timer
             _rest()
@@ -198,7 +180,6 @@ Item {
     }
 
     Component.onCompleted: _restate()
-    Component.onDestruction: if (vuForced && hasVuHost) Vu.active = false
     onLiveChanged: _restate()
     onActiveChanged: _restate()
     onPlayingChanged: _restate()
