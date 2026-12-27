@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref, onMounted } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '../api.js';
 import { useI18n } from '../i18n';
@@ -37,7 +37,14 @@ async function save() {
   if (r.ok) show.value = false;
 }
 
-onMounted(check);
+// App.vue mounts this once, at login, on a route that is not yet authed — so a
+// single onMounted check would run too early and never repeat, which is why the
+// popup never appeared in the web admin while the kiosk (which re-polls) worked.
+// Re-run the check whenever we enter an authed route and the popup is not already
+// up; immediate:true also covers a hard reload while already on an admin page.
+watch(() => route.meta.auth, (isAuth) => {
+  if (isAuth && !show.value) check();
+}, { immediate: true });
 </script>
 
 <template>
