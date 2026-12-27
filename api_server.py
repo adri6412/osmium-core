@@ -6401,7 +6401,10 @@ def _analytics_dac_class():
     except Exception:
         out = 'default'
     try:
-        for d in list_audio_devices():
+        # list_audio_devices() returns {'devices': [...], 'current': ...}, not a
+        # bare list: iterating it directly walked the dict keys (strings), whose
+        # .get() raised, so every real DAC fell through to 'other'.
+        for d in list_audio_devices()['devices']:
             if d.get('id') == out:
                 name = (d.get('name') or '').upper()
                 if 'USB' in name:
