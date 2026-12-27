@@ -4,6 +4,17 @@
     "flag": "🇮🇹",
     "locale": "it-IT"
   },
+  "analytics": {
+    "title": "Statistiche anonime",
+    "intro": "Aiuta a migliorare Osmium condividendo statistiche d'uso anonime.",
+    "osmiumTitle": "Statistiche Osmium",
+    "osmiumHelp": "Vuoi aiutare Osmium? Attivando questa opzione condividi statistiche d'uso anonime, così il progetto puo raccogliere i dati essenziali per capire come sta procedendo: un ID casuale non legato al tuo hardware, la versione che usi e una descrizione sommaria del dispositivo. Non vengono salvati dati personali, ne la musica, ne l'indirizzo IP. Puoi cambiare scelta quando vuoi nelle Impostazioni.",
+    "lyrionTitle": "Statistiche Lyrion",
+    "lyrionHelp": "Vuoi condividere anche le statistiche anonime di Lyrion (LMS)? Attiva la raccolta anonima d'uso di Lyrion. Puoi cambiare scelta quando vuoi nelle Impostazioni.",
+    "yes": "Si, aiuta il progetto",
+    "no": "No, grazie",
+    "settingsTitle": "Statistiche anonime"
+  },
   "common": {
     "back": "Indietro",
     "next": "Avanti",
@@ -707,6 +718,7 @@
       "webRemote": "Companion Android",
       "webRemoteIos": "iPhone / iPad (LyrPlay)",
       "ssh": "Accesso SSH",
+      "privacy": "Statistiche anonime",
       "pointer": "Puntatore mouse",
       "uiResolution": "Risoluzione interfaccia",
       "uiScreens": "Più schermi",

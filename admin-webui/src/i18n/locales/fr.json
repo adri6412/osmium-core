@@ -26,6 +26,19 @@
     "rebootConfirm": "Redémarrer Osmium maintenant ? La lecture s'arrête et l'appareil sera de nouveau disponible dans environ une minute.",
     "shutdownConfirm": "Éteindre Osmium maintenant ? La lecture s'arrête et l'appareil reste éteint jusqu'à ce que vous le rallumiez."
   },
+  "analytics": {
+    "title": "Un choix rapide sur les statistiques",
+    "intro": "Cette mise à jour ajoute des statistiques anonymes facultatives. Choisissez si vous souhaitez les activer — vous pouvez modifier les deux à tout moment dans les Réglages.",
+    "osmiumTitle": "Statistiques d'utilisation d'Osmium",
+    "osmiumHelp": "Dire oui aide le projet à collecter des données anonymes essentielles pour comprendre son évolution : combien d'appareils sont actifs, sur quelle version et sur quel type de matériel. Sont envoyés un identifiant aléatoire (non lié à vous ni à votre matériel), la version et une description sommaire de l'appareil. Aucune donnée personnelle, aucune musique, aucune adresse IP n'est conservée.",
+    "lyrionTitle": "Statistiques d'utilisation de Lyrion",
+    "lyrionHelp": "Envoie un rapport anonyme à la communauté Lyrion (stats.lms-community.org) : version, système d'exploitation, plugins actifs et nombre de morceaux et de lecteurs. Aucune donnée personnelle, aucun titre de morceau.",
+    "footer": "Vous pouvez désactiver l'une ou l'autre à tout moment dans les Réglages.",
+    "saveBtn": "Enregistrer mon choix",
+    "settingsTitle": "Statistiques anonymes",
+    "settingsOsmium": "Statistiques d'utilisation d'Osmium",
+    "settingsLyrion": "Statistiques d'utilisation de Lyrion"
+  },
   "auth": {
     "loginTitle": "Connexion",
     "loginSubtitle": "Interface d'administration de l'appareil.",
@@ -319,6 +332,10 @@
       "account": {
         "label": "Compte de l'interface web",
         "desc": "Nom d'utilisateur et mot de passe"
+      },
+      "privacy": {
+        "label": "Statistiques anonymes",
+        "desc": "Statistiques d'utilisation d'Osmium et de Lyrion"
       },
       "backup": {
         "label": "Sauvegarde et restauration",
@@ -1257,6 +1274,9 @@
       "change": "Changer les identifiants",
       "updated": "Mot de passe mis à jour",
       "updateFailed": "Impossible de mettre à jour"
+    },
+    "privacy": {
+      "saved": "Choix enregistré"
     },
     "backup": {
       "hint": "Enregistrez la configuration de l'appareil, les préférences et playlists de Lyrion, les réseaux Wi-Fi, les partages et ce compte. Chaque sauvegarde est chiffrée avec le mot de passe de sauvegarde.",

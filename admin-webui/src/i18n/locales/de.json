@@ -26,6 +26,19 @@
     "rebootConfirm": "Osmium jetzt neu starten? Die Wiedergabe stoppt und das Gerät ist in etwa einer Minute wieder erreichbar.",
     "shutdownConfirm": "Osmium jetzt ausschalten? Die Wiedergabe stoppt und das Gerät bleibt aus, bis du es wieder einschaltest."
   },
+  "analytics": {
+    "title": "Eine kurze Entscheidung zur Statistik",
+    "intro": "Dieses Update fügt optionale, anonyme Statistiken hinzu. Bitte wähle, ob du sie aktivieren möchtest — du kannst beide jederzeit in den Einstellungen ändern.",
+    "osmiumTitle": "Osmium-Nutzungsstatistik",
+    "osmiumHelp": "Ja zu sagen hilft dem Projekt, wesentliche anonyme Daten zu sammeln, um zu verstehen, wie es vorankommt: wie viele Geräte aktiv sind, mit welcher Version und auf welcher Art von Hardware. Gesendet werden eine zufällige ID (nicht mit dir oder deiner Hardware verknüpft), die Version und eine grobe Beschreibung des Geräts. Es werden keine personenbezogenen Daten, keine Musik und keine IP-Adresse gespeichert.",
+    "lyrionTitle": "Lyrion-Nutzungsstatistik",
+    "lyrionHelp": "Sendet einen anonymen Bericht an die Lyrion-Community (stats.lms-community.org): Version, Betriebssystem, aktive Plugins sowie Anzahl der Titel und Player. Keine personenbezogenen Daten, keine Titelnamen.",
+    "footer": "Du kannst beide jederzeit in den Einstellungen deaktivieren.",
+    "saveBtn": "Auswahl speichern",
+    "settingsTitle": "Anonyme Statistik",
+    "settingsOsmium": "Osmium-Nutzungsstatistik",
+    "settingsLyrion": "Lyrion-Nutzungsstatistik"
+  },
   "auth": {
     "loginTitle": "Anmelden",
     "loginSubtitle": "Verwaltungsoberfläche des Geräts.",
@@ -318,6 +331,10 @@
       "account": {
         "label": "Weboberflächen-Konto",
         "desc": "Benutzername und Passwort"
+      },
+      "privacy": {
+        "label": "Anonyme Statistik",
+        "desc": "Osmium- und Lyrion-Nutzungsstatistik"
       },
       "backup": {
         "label": "Backup und Wiederherstellung",
@@ -1255,6 +1272,9 @@
       "change": "Anmeldedaten ändern",
       "updated": "Passwort aktualisiert",
       "updateFailed": "Aktualisierung fehlgeschlagen"
+    },
+    "privacy": {
+      "saved": "Auswahl gespeichert"
     },
     "backup": {
       "hint": "Speichert die Gerätekonfiguration, die Einstellungen und Playlists von Lyrion, die WLAN-Netzwerke, die Freigaben und dieses Konto. Jedes Backup ist mit dem Backup-Passwort verschlüsselt.",

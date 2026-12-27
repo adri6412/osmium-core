@@ -26,6 +26,19 @@
     "rebootConfirm": "Riavviare Osmium adesso? La riproduzione si interrompe e il dispositivo torna disponibile in circa un minuto.",
     "shutdownConfirm": "Spegnere Osmium adesso? La riproduzione si interrompe e il dispositivo resta spento finché non lo riaccendi."
   },
+  "analytics": {
+    "title": "Una scelta veloce sulle statistiche",
+    "intro": "Questo aggiornamento aggiunge statistiche anonime facoltative. Scegli se attivarle — puoi cambiare entrambe in qualsiasi momento dalle Impostazioni.",
+    "osmiumTitle": "Statistiche d'uso di Osmium",
+    "osmiumHelp": "Dire di sì aiuta il progetto a raccogliere dati anonimi essenziali per capire come sta procedendo: quanti dispositivi sono attivi, su quale versione e su che tipo di hardware. Invia un ID casuale (non legato a te o al tuo hardware), la versione e una descrizione sommaria del dispositivo. Nessun dato personale, nessuna musica, nessun indirizzo IP viene memorizzato.",
+    "lyrionTitle": "Statistiche d'uso di Lyrion",
+    "lyrionHelp": "Invia un report anonimo alla community di Lyrion (stats.lms-community.org): versione, sistema operativo, plugin attivi e quante tracce e player hai. Nessun dato personale, nessun titolo di brano.",
+    "footer": "Puoi disattivare entrambe in qualsiasi momento dalle Impostazioni.",
+    "saveBtn": "Salva la mia scelta",
+    "settingsTitle": "Statistiche anonime",
+    "settingsOsmium": "Statistiche d'uso di Osmium",
+    "settingsLyrion": "Statistiche d'uso di Lyrion"
+  },
   "auth": {
     "loginTitle": "Accedi",
     "loginSubtitle": "Interfaccia di amministrazione del dispositivo.",
@@ -319,6 +332,10 @@
       "account": {
         "label": "Account interfaccia web",
         "desc": "Nome utente e password"
+      },
+      "privacy": {
+        "label": "Statistiche anonime",
+        "desc": "Statistiche d'uso di Osmium e Lyrion"
       },
       "backup": {
         "label": "Backup e ripristino",
@@ -1257,6 +1274,9 @@
       "change": "Cambia credenziali",
       "updated": "Password aggiornata",
       "updateFailed": "Aggiornamento fallito"
+    },
+    "privacy": {
+      "saved": "Scelta salvata"
     },
     "backup": {
       "hint": "Salva la configurazione del dispositivo, le preferenze e le playlist di Lyrion, le reti Wi-Fi, le condivisioni e questo account. Ogni backup è cifrato con la password dei backup.",

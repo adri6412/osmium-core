@@ -4,6 +4,7 @@ import { RouterView, useRoute } from 'vue-router';
 import { api } from './api.js';
 import { useI18n } from './i18n';
 import UpdateProgressOverlay from './components/UpdateProgressOverlay.vue';
+import AnalyticsConsent from './components/AnalyticsConsent.vue';
 import Icon from './components/Icon.vue';
 import kofiLogo from './assets/kofi.png';
 
@@ -66,6 +67,7 @@ async function shutdown() {
     <RouterView />
   </div>
   <UpdateProgressOverlay />
+  <AnalyticsConsent />
 </template>
 
 <style>

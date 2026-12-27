@@ -4,6 +4,17 @@
     "flag": "🇨🇿",
     "locale": "cs-CZ"
   },
+  "analytics": {
+    "title": "Anonymni statistiky",
+    "intro": "Pomozte vylepsit Osmium sdilenim anonymnich statistik pouzivani.",
+    "osmiumTitle": "Statistiky Osmium",
+    "osmiumHelp": "Pomoci vylepsit Osmium? Zapnutim teto moznosti budete sdilet anonymni statistiky pouzivani, aby projekt mohl shromazdit nezbytna data a pochopit, jak se vyviji: nahodne ID nesouvisejici s vasim hardwarem, verzi, kterou pouzivate, a hruby popis zarizeni. Neukladaji se zadne osobni udaje, hudba ani IP adresa. Volbu muzete kdykoli zmenit v Nastaveni.",
+    "lyrionTitle": "Statistiky Lyrion",
+    "lyrionHelp": "Sdilet take anonymni statistiky Lyrion (LMS)? Zapne anonymni sber pouzivani Lyrion. Volbu muzete kdykoli zmenit v Nastaveni.",
+    "yes": "Ano, pomoci projektu",
+    "no": "Ne, dekuji",
+    "settingsTitle": "Anonymni statistiky"
+  },
   "common": {
     "back": "Zpět",
     "next": "Další",
@@ -707,6 +718,7 @@
       "webRemote": "Doprovodná aplikace pro Android",
       "webRemoteIos": "iPhone / iPad (LyrPlay)",
       "ssh": "Přístup SSH",
+      "privacy": "Anonymní statistiky",
       "pointer": "Kurzor myši",
       "uiResolution": "Rozlišení rozhraní",
       "uiScreens": "Více obrazovek",

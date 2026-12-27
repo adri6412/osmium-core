@@ -65,6 +65,7 @@ const sections = computed(() => [
   { key: 'updates',   icon: 'refresh-cw', label: t('settings.sections.updates.label'),  desc: t('settings.sections.updates.desc') },
   { key: 'companion', icon: 'share-2',   label: t('settings.sections.companion.label'), desc: t('settings.sections.companion.desc') },
   { key: 'companionIos', icon: 'link',   label: t('settings.sections.companionIos.label'), desc: t('settings.sections.companionIos.desc') },
+  { key: 'privacy',   icon: 'lock',      label: t('settings.sections.privacy.label'),   desc: t('settings.sections.privacy.desc') },
   { key: 'account',   icon: 'user',      label: t('settings.sections.account.label'),   desc: t('settings.sections.account.desc') },
   { key: 'backup',    icon: 'copy',      label: t('settings.sections.backup.label'),    desc: t('settings.sections.backup.desc') },
   { key: 'language',  icon: 'globe',     label: t('settings.sections.language.label'),  desc: t('settings.sections.language.desc') },
@@ -94,7 +95,7 @@ const groups = [
   { id: 'sound',   icon: 'volume-2', secs: ['audio', 'audioAdvanced', 'zones', 'btSpeakers', 'extPlayers', 'roon'] },
   { id: 'look',    icon: 'monitor',  secs: ['vuMeters', 'animations', 'display', 'language'] },
   { id: 'control', icon: 'remote',   secs: ['remote', 'companion', 'companionIos'] },
-  { id: 'network', icon: 'wifi',     secs: ['network', 'tailscale', 'services', 'account'] },
+  { id: 'network', icon: 'wifi',     secs: ['network', 'tailscale', 'services', 'account', 'privacy'] },
   { id: 'system',  icon: 'info',     secs: ['timezone', 'updates', 'backup', 'system', 'systemTweaks', 'drivers', 'notices'] },
 ];
 function groupOf(key) { const g = groups.find((x) => x.secs.includes(key)); return g ? g.id : ''; }
@@ -1874,6 +1875,37 @@ async function changePw() {
   else say(bodyMsg(r, t('settings.account.updateFailed')), true);
 }
 
+// ── anonymous statistics (grant / revoke later) ───────────────────────
+// Mirrors the forced consent popup (AnalyticsConsent.vue): the same two
+// switches, so a choice made there — or declined — can be changed here at any
+// time. Turning Osmium off tells the receiver to forget this device's random id
+// (the erasure right); see set_analytics_consent in api_server.py.
+const privacy = reactive({ osmium: false, lyrion: false, loaded: false });
+async function loadPrivacy() {
+  const r = await api.sys('analytics');
+  if (r.ok && r.data) {
+    privacy.osmium = !!r.data.osmium;
+    privacy.lyrion = !!r.data.lyrion;
+    privacy.loaded = true;
+  }
+}
+async function savePrivacy(which, value) {
+  const prev = privacy[which];
+  privacy[which] = value;
+  const body = { asked: true };
+  body[which] = value;
+  const r = await api.sysPost('analytics', body);
+  if (r.ok && r.data) {
+    privacy.osmium = !!r.data.osmium;
+    privacy.lyrion = (r.data.lyrion == null) ? privacy.lyrion : !!r.data.lyrion;
+    say(t('settings.privacy.saved'));
+  } else {
+    privacy[which] = prev; // roll back the switch if the save did not land
+    say(t('common.networkError'), true);
+  }
+}
+watch(open, (v) => { if (v === 'privacy' && !privacy.loaded) loadPrivacy(); });
+
 // ── backup / restore ──────────────────────────────────────────────
 // Every backup is encrypted, with one password the owner chooses once and the
 // device keeps (hifi_backup.save_passphrase): create, download and the weekly
@@ -3363,6 +3395,24 @@ function drvStartPoll() {
     </div>
 
     <!-- Account -->
+    <div class="card" v-if="open === 'privacy'">
+      <p class="sub">{{ t('analytics.intro') }}</p>
+      <div class="net between" style="margin-top: 12px;">
+        <div style="flex: 1; padding-right: 14px;">
+          <strong>{{ t('analytics.settingsOsmium') }}</strong>
+          <p class="muted" style="margin: 4px 0 0;">{{ t('analytics.osmiumHelp') }}</p>
+        </div>
+        <Toggle :modelValue="privacy.osmium" @update:modelValue="v => savePrivacy('osmium', v)" />
+      </div>
+      <div class="net between" style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 12px;">
+        <div style="flex: 1; padding-right: 14px;">
+          <strong>{{ t('analytics.settingsLyrion') }}</strong>
+          <p class="muted" style="margin: 4px 0 0;">{{ t('analytics.lyrionHelp') }}</p>
+        </div>
+        <Toggle :modelValue="privacy.lyrion" @update:modelValue="v => savePrivacy('lyrion', v)" />
+      </div>
+    </div>
+
     <div class="card" v-if="open === 'account'">
       <label>{{ t('settings.account.newUsername') }}</label><input v-model="acc.username" autocomplete="username" />
       <label>{{ t('settings.account.currentPassword') }}</label><input v-model="acc.current" type="password" autocomplete="current-password" />

@@ -26,6 +26,19 @@
     "rebootConfirm": "Restart Osmium now? Playback stops and the device will be back in about a minute.",
     "shutdownConfirm": "Shut down Osmium now? Playback stops and the device turns off until you power it on again."
   },
+  "analytics": {
+    "title": "A quick choice about statistics",
+    "intro": "This update adds optional, anonymous statistics. Please choose whether to turn them on — you can change both at any time from Settings.",
+    "osmiumTitle": "Osmium usage statistics",
+    "osmiumHelp": "Saying yes helps the project collect essential anonymous data to understand how it is progressing: how many devices are active, on which version and on which kind of hardware. It sends a random ID (not tied to you or to your hardware), the version and a coarse description of the device. No personal data, no music, no IP address is stored.",
+    "lyrionTitle": "Lyrion usage statistics",
+    "lyrionHelp": "Sends an anonymous report to the Lyrion community (stats.lms-community.org): version, operating system, active plugins and how many tracks and players you have. No personal data, no track titles.",
+    "footer": "You can turn either of these off at any time from Settings.",
+    "saveBtn": "Save my choice",
+    "settingsTitle": "Anonymous statistics",
+    "settingsOsmium": "Osmium usage statistics",
+    "settingsLyrion": "Lyrion usage statistics"
+  },
   "auth": {
     "loginTitle": "Sign in",
     "loginSubtitle": "Device administration interface.",
@@ -319,6 +332,10 @@
       "account": {
         "label": "Web interface account",
         "desc": "Username and password"
+      },
+      "privacy": {
+        "label": "Anonymous statistics",
+        "desc": "Osmium and Lyrion usage statistics"
       },
       "backup": {
         "label": "Backup & restore",
@@ -1257,6 +1274,9 @@
       "change": "Change credentials",
       "updated": "Password updated",
       "updateFailed": "Could not update"
+    },
+    "privacy": {
+      "saved": "Choice saved"
     },
     "backup": {
       "hint": "Save the device's configuration, Lyrion preferences and playlists, Wi-Fi networks, shares and this account. Every backup is encrypted with the backup password.",

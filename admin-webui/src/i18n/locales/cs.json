@@ -26,6 +26,19 @@
     "rebootConfirm": "Restartovat Osmium nyní? Přehrávání se zastaví a zařízení bude znovu dostupné přibližně za minutu.",
     "shutdownConfirm": "Vypnout Osmium nyní? Přehrávání se zastaví a zařízení zůstane vypnuté, dokud je znovu nezapnete."
   },
+  "analytics": {
+    "title": "Rychlá volba ohledně statistik",
+    "intro": "Tato aktualizace přidává volitelné anonymní statistiky. Zvolte, zda je chcete zapnout — obě můžete kdykoli změnit v Nastavení.",
+    "osmiumTitle": "Statistiky používání Osmia",
+    "osmiumHelp": "Souhlas pomáhá projektu shromažďovat nezbytná anonymní data, aby bylo jasné, jak se vyvíjí: kolik zařízení je aktivních, na jaké verzi a na jakém druhu hardwaru. Odesílá se náhodné ID (nevázané na vás ani na váš hardware), verze a hrubý popis zařízení. Neukládají se žádné osobní údaje, žádná hudba ani IP adresa.",
+    "lyrionTitle": "Statistiky používání Lyrionu",
+    "lyrionHelp": "Odesílá anonymní hlášení komunitě Lyrion (stats.lms-community.org): verzi, operační systém, aktivní pluginy a počet skladeb a přehrávačů. Žádné osobní údaje, žádné názvy skladeb.",
+    "footer": "Obě můžete kdykoli vypnout v Nastavení.",
+    "saveBtn": "Uložit moji volbu",
+    "settingsTitle": "Anonymní statistiky",
+    "settingsOsmium": "Statistiky používání Osmia",
+    "settingsLyrion": "Statistiky používání Lyrionu"
+  },
   "auth": {
     "loginTitle": "Přihlášení",
     "loginSubtitle": "Rozhraní pro správu zařízení.",
@@ -319,6 +332,10 @@
       "account": {
         "label": "Účet webového rozhraní",
         "desc": "Uživatelské jméno a heslo"
+      },
+      "privacy": {
+        "label": "Anonymní statistiky",
+        "desc": "Statistiky používání Osmia a Lyrionu"
       },
       "backup": {
         "label": "Záloha a obnovení",
@@ -1257,6 +1274,9 @@
       "change": "Změnit přihlašovací údaje",
       "updated": "Heslo bylo změněno",
       "updateFailed": "Změna se nezdařila"
+    },
+    "privacy": {
+      "saved": "Volba uložena"
     },
     "backup": {
       "hint": "Uložte konfiguraci zařízení, předvolby Lyrion a playlisty, sítě Wi-Fi, sdílené složky i tento účet. Každá záloha je šifrována heslem pro zálohování.",

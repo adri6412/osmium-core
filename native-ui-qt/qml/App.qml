@@ -686,6 +686,12 @@ Item {
     SeasonNotice {
         blocked: wizard.active || screensaver.covering || app.busyOverlay || app.tutorialPending
     }
+    // the anonymous-analytics consent, asked once per install after an OTA update
+    AnalyticsConsent {
+        blocked: wizard.active || screensaver.covering || dialogs.active || vk.active || ota.active
+                 || app.busyOverlay || tutorial.active || remoteTour.active || remotePair.active
+                 || app.tutorialPending
+    }
     // "add a remote", from Settings → Remote control
     RemotePairWizard { id: remotePair; anchors.fill: parent }
     // the practice run: every remote key comes here first while it is open

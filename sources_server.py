@@ -3532,6 +3532,29 @@ def api_lms_setup_status():
     return jsonify(_lms_setup_status())
 
 
+# Toggle ONLY the Lyrion "Analytics" plugin, without touching any other plugin
+# or re-running the whole LMS setup. This is what the analytics consent flow in
+# api_server calls when the user changes just the Lyrion stats choice (the dual
+# post-OTA popup, or the revoke toggle in Settings). Local-only endpoint, no
+# pair token: api_server reaches it over the loopback.
+@app.route("/api/lms_analytics", methods=["POST"])
+def api_lms_analytics():
+    data = request.get_json(silent=True) or {}
+    enabled = bool(data.get("enabled"))
+    if not _lyrion_present():
+        # Nothing to toggle yet; the choice is remembered by api_server and the
+        # normal LMS setup applies it once Lyrion is installed.
+        return jsonify({"success": True, "applied": False, "reason": "no-lyrion"})
+    # _ensure_plugins_installed restarts Lyrion only if the state actually
+    # changes, so an unchanged choice is a cheap no-op. Run off the request
+    # thread: a real toggle stops/starts Lyrion and can take a while.
+    threading.Thread(
+        target=lambda: _ensure_plugins_installed(
+            [], {LMS_ANALYTICS_PLUGIN: enabled}),
+        daemon=True, name="lms-analytics-toggle").start()
+    return jsonify({"success": True, "started": True, "enabled": enabled})
+
+
 # ─────────────────────────── Playlist folder ────────────────────────────────
 # Where Lyrion saves "save queue as playlist". ensure_playlistdir() picks a
 # sane default on its own; this is the user-facing override, so the last thing

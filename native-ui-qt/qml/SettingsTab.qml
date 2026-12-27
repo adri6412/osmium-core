@@ -172,6 +172,7 @@ Item {
         { id: "alarm", icon: "alarm-clock", key: "settings.sections.alarm" },
         { id: "recommend", icon: "sparkles", key: "settings.sections.recommend" },
         { id: "network", icon: "wifi", key: "settings.sections.network" },
+        { id: "privacy", icon: "lock", key: "settings.sections.privacy" },
         { id: "webRemote", icon: "smartphone", key: "settings.sections.webRemote" },
         { id: "webRemoteIos", icon: "tablet", key: "settings.sections.webRemoteIos" },
         { id: "ssh", icon: "terminal", key: "settings.sections.ssh" },
@@ -202,7 +203,7 @@ Item {
         { id: "sound", icon: "volume-2", secs: ["audio", "audioAdvanced", "zones", "btSpeakers", "extPlayers", "roon"] },
         { id: "look", icon: "monitor", secs: ["language", "uiMotion", "vuMeters", "animations", "clock", "uiResolution", "uiScreens", "uiRefresh", "displayMode", "pointer"] },
         { id: "control", icon: "remote", secs: ["remote", "webRemote", "webRemoteIos"] },
-        { id: "network", icon: "wifi", secs: ["network", "ssh"] },
+        { id: "network", icon: "wifi", secs: ["network", "ssh", "privacy"] },
         { id: "system", icon: "info", secs: ["timezone", "systemInfo", "updates", "systemControls", "systemTweaks", "thirdPartyNotices"] }]
     function groupOf(id) {
         for (var i = 0; i < groups.length; i++) if (groups[i].secs.indexOf(id) >= 0) return groups[i].id
@@ -292,6 +293,19 @@ Item {
         // governors_available / smt_available gate the controls; needs_reboot is
         // true while the chosen CPU-security (mitigations) change awaits a reboot.
         property var tweaks: ({ loaded: false, conf: {}, governors_available: [], smt_available: false, needs_reboot: false })
+        // Anonymous statistics (api /analytics/consent): the two consent
+        // switches, so the choice made at the OTA popup can be changed here.
+        property var analytics: ({ loaded: false, osmium: false, lyrion: false })
+        function loadAnalytics() {
+            Api.get(api("/analytics/consent"), function(ok, d) {
+                if (ok && d) analytics = { loaded: true, osmium: !!d.osmium, lyrion: !!d.lyrion }
+                else analytics = Object.assign({}, analytics, { loaded: true })
+                root.rebuild()
+            }, 8000)
+        }
+        function setAnalytics(body) {
+            Api.post(api("/analytics/consent"), body, function(ok, d) { loadAnalytics() }, 12000)
+        }
         // Recommended (api /recommend_settings + /recommendations): the switch,
         // when the job runs, where it looks; `st` is how the last run went.
         property var rec: ({ loaded: false, available: false, st: {}, blocked: [] })
@@ -939,6 +953,7 @@ Item {
         if (id === "extPlayers") { extBusy = true; extBand = -1; cfg.loadExt() }
         if (id === "remote") { remoteBusy = true; cfg.loadRemotes() }
         if (id === "recommend") { recKeyEdit = ""; cfg.loadRecStatus() }
+        if (id === "privacy") cfg.loadAnalytics()
         if (id === "vuMeters") cfg.loadStore(true)
         if (id === "animations") cfg.loadAnimStore(true)
         if (id === "thirdPartyNotices" && !thirdParty) { try { thirdParty = JSON.parse(Sys.readFile(I18n.dir + "/third_party.json")) } catch (e) { thirdParty = null } }
@@ -1207,6 +1222,7 @@ Item {
             case "alarm": secAlarm(); break
             case "recommend": secRecommend(); break
             case "network": secNetwork(); break
+            case "privacy": secPrivacy(); break
             case "webRemote": secWebremote(); break
             case "webRemoteIos": secWebremoteIos(); break
             case "ssh": secSsh(); break
@@ -2682,6 +2698,16 @@ Item {
             cfg.load()
         }, 12000)
     }
+    // ─── anonymous statistics ──────────────────────────────────────────────
+    function secPrivacy() {
+        help("analytics.intro")
+        if (!cfg.analytics.loaded) { helpText(Tr.t("common.loading"), 13); return }
+        var a = cfg.analytics
+        toggle(Tr.t("analytics.osmiumTitle"), "", a.osmium, "an_osm")
+        help("analytics.osmiumHelp", 12)
+        toggle(Tr.t("analytics.lyrionTitle"), "", a.lyrion, "an_lms")
+        help("analytics.lyrionHelp", 12)
+    }
     // ─── network check ─────────────────────────────────────────────────────
     function netCheckEntry(prominent) {
         var b = action(Tr.t("settings.netCheck.open"), "netcheck_open", prominent ? "accent" : "dark"); b.icon = "network"; b.hh = 48
@@ -2905,6 +2931,8 @@ Item {
         case "tw_gov": if ((cfg.tweaks.conf || {}).cpu_governor !== arg) twSet({ cpu_governor: arg }); break
         case "tw_mit": if ((cfg.tweaks.conf || {}).cpu_mitigations !== arg) twSet({ cpu_mitigations: arg }); break
         case "tw_smt": twSet({ hyperthreading: row.on ? "off" : "on" }); break
+        case "an_osm": cfg.setAnalytics({ osmium: !row.on, asked: true }); break
+        case "an_lms": cfg.setAnalytics({ lyrion: !row.on, asked: true }); break
         case "uires":
             if (cfg.uiResolution === arg) return
             pendAct = "uires"; pendArg = arg; break
