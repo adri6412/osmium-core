@@ -113,6 +113,30 @@ Item {
     // a plain jump to the next/previous album in the queue (NpAnimation.changeDisc)
     function changeDisc(dir) { npAnim.changeDisc(dir) }
 
+    // L'orologio a schermo intero (salvaschermo / tasto ora): la freccetta sul
+    // pill apre la scelta dello stile. La scelta si salva in /etc/hifi-player/
+    // clock-style (api_server /clock_style + Sys.setConf, come le Impostazioni),
+    // cosi' il salvaschermo la rilegge da solo al prossimo avvio.
+    readonly property var clockStyles: ["classic", "nixie"]
+    property string clockStyle: Sys.conf("clock-style", "classic")
+    function openClockMenu(anchor) {
+        clockStyle = Sys.conf("clock-style", "classic")
+        var items = []
+        for (var i = 0; i < clockStyles.length; i++) {
+            var s = clockStyles[i]
+            items.push({ icon: clockStyle === s ? "check" : "clock",
+                         label: Tr.t("settings.clock.option." + s),
+                         cb: (function(v) { return function() { root.setClockStyle(v) } })(s) })
+        }
+        var p = anchor.mapToItem(root, anchor.width / 2, 0)
+        clockMenu.open(items, p.x, p.y)
+    }
+    function setClockStyle(s) {
+        root.clockStyle = s
+        Sys.setConf("clock-style", s)
+        Api.post(Api.apiBase + "/clock_style", { style: s }, function(ok, d) {}, 8000)
+    }
+
     // Con i VU in movimento la scena si ridisegna ~30 volte al secondo: tutto
     // cio' che non si muove sta in uno strato cotto una volta (layer), cosi'
     // il fotogramma e' una sola quad piu' gli aghi — misurato sul Dell:
@@ -205,22 +229,33 @@ Item {
     // plate sit on the same axis). The lit one says what plays on screen.
     Row {
         // bar panel: the album is on the right, under the buttons, so the clock goes next to the left ones
-        x: Theme.bar ? root.pad + 46 + 38 + 14 : root.leftX + (root.leftW - width) / 2
+        // tieni il blocco sotto la copertina, ma mai sotto i bottoni comprimi/schermo-intero in alto a sinistra
+        x: Theme.bar ? root.pad + 46 + 38 + 28 : Math.max(root.pad + 46 + 38 + 16, root.leftX + (root.leftW - width) / 2)
         y: 31 - 18
         spacing: 10
-        Rectangle {                               // l'orologio: tocco = salvaschermo
+        Rectangle {                               // l'orologio: tocco = salvaschermo, freccetta = scelta stile
             id: clockPill
-            width: clockText.implicitWidth + 32; height: 36
+            width: clockRow.width + 24; height: 36
             radius: 18
             color: clockTap.mix(Theme.wa(0.10), Theme.wa(0.25))
-            Text {
-                id: clockText
-                anchors.centerIn: parent
-                text: Qt.formatTime(new Date(), "HH:mm")
-                color: Theme.white; font.family: Theme.font; font.pixelSize: 20; font.letterSpacing: 0.5; font.weight: Font.Medium
-                Timer { interval: 5000; running: root.shown; repeat: true; triggeredOnStart: true; onTriggered: clockText.text = Qt.formatTime(new Date(), "HH:mm") }
+            Tap { id: clockTap; onClicked: root.startScreensaver() }   // tutta la pillola avvia il salvaschermo
+            Row {
+                id: clockRow
+                anchors.centerIn: parent; spacing: 6
+                Text {
+                    id: clockText
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Qt.formatTime(new Date(), "HH:mm")
+                    color: Theme.white; font.family: Theme.font; font.pixelSize: 20; font.letterSpacing: 0.5; font.weight: Font.Medium
+                    Timer { interval: 5000; running: root.shown; repeat: true; triggeredOnStart: true; onTriggered: clockText.text = Qt.formatTime(new Date(), "HH:mm") }
+                }
+                Item {                            // freccetta: apre la scelta dell'orologio a schermo intero
+                    id: clockCaret
+                    width: 20; height: 36; anchors.verticalCenter: parent.verticalCenter
+                    Icon { anchors.centerIn: parent; name: "chevron-down"; size: 15; color: Theme.silver }
+                    Tap { navRadius: 8; onClicked: root.openClockMenu(clockCaret) }
+                }
             }
-            Tap { id: clockTap; onClicked: root.startScreensaver() }
         }
         Row {
             spacing: 8
@@ -585,4 +620,7 @@ Item {
     Binding { target: Vu; property: "active"; value: root.shown && Player.isOwn && (root.effVu || (root.staged && root.stageMode === "vu")
                                                      || (root.effAnim && !root.staged && npAnim.wantsVu)
                                                      || (root.staged && root.stageMode === "anim" && npStage.wantsVu)) }
+
+    // scelta dello stile orologio, aperta dalla freccetta sul pill dell'ora
+    ContextMenu { id: clockMenu; z: 999 }
 }
