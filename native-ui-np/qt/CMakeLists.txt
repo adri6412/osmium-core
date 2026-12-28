@@ -23,6 +23,22 @@ qt_add_executable(hifi-qt ${CMAKE_CURRENT_SOURCE_DIR}/wasm/main.cpp ${SRC_CPP} $
 # keyboard keys (no /dev/input there)
 target_include_directories(hifi-qt PRIVATE ${OSMIUM_SRC} ${CMAKE_CURRENT_SOURCE_DIR}/wasm/include)
 target_link_libraries(hifi-qt PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick)
+# Qt 6.8.2's network reply frees a cancelled request twice (#163: the page
+# freezes after resizing the window, which cancels the covers being loaded) and
+# never frees a completed one.
+# qtfix/ holds Qt's own file with that corrected: linked here, it takes the place
+# of the one in libQt6Network.a. To drop once Qt clears m_fetch in close().
+if(NOT Qt6_VERSION VERSION_EQUAL 6.8.2)
+  message(FATAL_ERROR "qtfix/qnetworkreplywasmimpl.cpp is Qt 6.8.2's: update or drop it for Qt ${Qt6_VERSION}")
+endif()
+set(QTFIX ${CMAKE_CURRENT_SOURCE_DIR}/wasm/qtfix/qnetworkreplywasmimpl.cpp)
+set(QTFIX_INC ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_HEADERS}/QtNetwork/${Qt6_VERSION}/QtNetwork/private)
+set(QTFIX_MOC ${CMAKE_CURRENT_BINARY_DIR}/qtfix/moc_qnetworkreplywasmimpl_p.cpp)
+qt_generate_moc(${QTFIX_INC}/qnetworkreplywasmimpl_p.h ${QTFIX_MOC})
+set_source_files_properties(${QTFIX} PROPERTIES SKIP_AUTOMOC ON OBJECT_DEPENDS ${QTFIX_MOC}
+  INCLUDE_DIRECTORIES "${QTFIX_INC};${CMAKE_CURRENT_BINARY_DIR}/qtfix")
+target_sources(hifi-qt PRIVATE ${QTFIX})
+target_link_libraries(hifi-qt PRIVATE Qt6::CorePrivate Qt6::NetworkPrivate)
 # a static build links only the QML modules it finds imported in these files
 set_target_properties(hifi-qt PROPERTIES QT_QML_ROOT_PATH ${OSMIUM_QML})
 # (Qt 6.8.2 needs scripts/fix-qt-static.py once, see there)
