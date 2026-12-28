@@ -202,6 +202,10 @@ Item {
     // the frequency bands of the same audio, for a scene that draws a
     // spectrum; empty when there are none (see Vu.spectrum)
     Binding { when: loader.item !== null && loader.item.spectrum !== undefined; target: loader.item; property: "spectrum"; value: root.live ? Vu.spectrum : [] }
+    // per-channel bands for scenes with genuine L/R bars (Vu.spectrumLeft/Right);
+    // empty when the daemon sends only the combined spectrum (mono source)
+    Binding { when: loader.item !== null && loader.item.spectrumLeft !== undefined; target: loader.item; property: "spectrumLeft"; value: root.live ? Vu.spectrumLeft : [] }
+    Binding { when: loader.item !== null && loader.item.spectrumRight !== undefined; target: loader.item; property: "spectrumRight"; value: root.live ? Vu.spectrumRight : [] }
     // lo stile fisso delle nove scene Spettro: tutte caricano Espectro.qml, quindi
     // passare da una all'altra non cambia `file` (nessun reload) -- questo binding
     // sposta lo stile a runtime, Espectro.qml ridisegna su onFixedStyleChanged

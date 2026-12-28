@@ -9,8 +9,11 @@
 // an HTTP service on 127.0.0.1:9012).
 //
 // The dense styles ask for up to 96 bands: those are interpolated from the 16
-// the host provides. The L/R side meters are driven from the overall spectrum
-// energy (Vu.spectrum is L+R combined, no separate channels).
+// the host provides. The L/R side meters — and the ESPELHO (mirror) style, top
+// half vs bottom half — follow the real per-channel spectra (Vu.spectrumLeft /
+// Vu.spectrumRight) when the daemon sends them; with only the combined spectrum
+// (a mono source, or an older daemon) both sides fall back to its overall
+// energy, so they move together as before.
 //
 // Tap the right half: next style; the left half: previous. The chosen style is
 // remembered (Sys.configDir/espectro-style). A single 30 Hz timer, running only
@@ -69,10 +72,21 @@ Item {
     readonly property real dbMin: -60
     readonly property real dbMax: 0
 
-    property var alvo: []           // ultimo dB por banda (do spectrum)
+    // bande per-canale (16, 0..100): vuote quando il demone manda solo lo
+    // spettro combinato `spectrum` (sorgente mono o demone vecchio).
+    property var spectrumLeft: []
+    property var spectrumRight: []
+
+    property var alvo: []           // ultimo dB por banda (semimetade de cima)
     property var nivel: []          // dB desenhado, com subida e descida suaves
     property var pico: []
     property var picoAte: []
+    // metade de baixo do espelho: L in cima, R in basso quando ci sono i due
+    // canali; altrimenti ricopia alvo/nivel/pico (specchio mono come prima).
+    property var alvoB: []
+    property var nivelB: []
+    property var picoB: []
+    property var picoBAte: []
     property real alvoL: -90
     property real alvoR: -90
     property real nivelL: -90
@@ -90,9 +104,13 @@ Item {
     function frac(db) { return Math.max(0, Math.min(1, (db - dbMin) / (dbMax - dbMin))) }
 
     function zerar() {
-        var a = [], b = [], c = [], d = []
-        for (var i = 0; i < e.n; i++) { a.push(-90); b.push(-90); c.push(-90); d.push(0) }
+        var a = [], b = [], c = [], d = [], ab = [], bb = [], cb = [], db = []
+        for (var i = 0; i < e.n; i++) {
+            a.push(-90); b.push(-90); c.push(-90); d.push(0)
+            ab.push(-90); bb.push(-90); cb.push(-90); db.push(0)
+        }
         alvo = a; nivel = b; pico = c; picoAte = d
+        alvoB = ab; nivelB = bb; picoB = cb; picoBAte = db
         alvoL = alvoR = nivelL = nivelR = -90
     }
     function exemplo() {            // pose parada das miniaturas
@@ -101,6 +119,7 @@ Item {
             var x = i / e.n
             nivel[i] = -14 - 30 * x + 7 * Math.sin(i * 0.9) + 4 * Math.sin(i * 2.3)
             pico[i] = nivel[i] + 6
+            nivelB[i] = nivel[i]; picoB[i] = pico[i]   // specchio simmetrico nella miniatura
         }
         nivelL = -9; nivelR = -11
         pintar()
@@ -108,14 +127,16 @@ Item {
     function pintar() {
         for (var i = 0; i < barras.count; i++) {
             var it = barras.itemAt(i)
-            if (it) { it.v = frac(nivel[i]); it.p = frac(pico[i]) }
+            if (it) {
+                it.v = frac(nivel[i]); it.p = frac(pico[i])
+                it.vR = frac(nivelB[i]); it.pR = frac(picoB[i])
+            }
         }
         barraL.v = frac(nivelL); barraR.v = frac(nivelR)
         if (tela) frenteC.requestPaint()
     }
-    // un valore 0..100 interpolato dalle 16 bande sorgente, a frac01 in [0,1]
-    function lerBanda(frac01) {
-        var s = root.spectrum
+    // un valore 0..100 interpolato dalle 16 bande di `s`, a frac01 in [0,1]
+    function lerBandaDe(s, frac01) {
         var m = s.length - 1
         if (m <= 0) return s.length ? s[0] : 0
         var x = Math.max(0, Math.min(1, frac01)) * m
@@ -123,25 +144,45 @@ Item {
         if (i >= m) return s[m]
         return s[i] + (s[i + 1] - s[i]) * f
     }
-    // riempie alvo / alvoL / alvoR dallo spectrum (16 bande 0..100 -> e.n bande
-    // in dB). L e R non sono separati in Vu.spectrum: entrambi seguono l'energia
-    // complessiva, cosi' i misuratori laterali si muovono lo stesso.
-    function amostrar() {
-        var s = root.spectrum, n = root.e.n
-        if (alvo.length !== n) return
-        if (!s || s.length === 0) {
-            for (var i = 0; i < n; i++) alvo[i] = -90
-            alvoL = alvoR = -90
-            return
-        }
-        var soma = 0, mx = 0
+    function lerBanda(frac01) { return lerBandaDe(root.spectrum, frac01) }
+    // riempie dest[0..n) in dB interpolando le 16 bande 0..100 di `s`
+    function bandasEmDb(s, dest, n) {
         for (var j = 0; j < n; j++) {
-            var v = lerBanda(n <= 1 ? 0 : j / (n - 1))
-            alvo[j] = dbMin + (v / 100) * (dbMax - dbMin)
+            var v = lerBandaDe(s, n <= 1 ? 0 : j / (n - 1))
+            dest[j] = dbMin + (v / 100) * (dbMax - dbMin)
+        }
+    }
+    // energia complessiva (dB) delle bande di `s`, o null se `s` e' vuoto
+    function energiaDb(s) {
+        if (!s || s.length === 0) return null
+        var n = root.e.n, soma = 0, mx = 0
+        for (var j = 0; j < n; j++) {
+            var v = lerBandaDe(s, n <= 1 ? 0 : j / (n - 1))
             soma += v; if (v > mx) mx = v
         }
         var energia = Math.min(100, 0.5 * mx + 0.5 * soma / n)
-        alvoL = alvoR = dbMin + (energia / 100) * (dbMax - dbMin)
+        return dbMin + (energia / 100) * (dbMax - dbMin)
+    }
+    // riempie le bande (alvo = meta' di cima, alvoB = meta' di sotto dello
+    // specchio) e i misuratori laterali L/R. Con i canali veri (spectrumLeft/
+    // Right) lo specchio diventa L in cima / R in basso e i misuratori seguono i
+    // due canali; senza, entrambi seguono lo spettro combinato (come prima).
+    function amostrar() {
+        var s = root.spectrum, n = root.e.n
+        if (alvo.length !== n || alvoB.length !== n) return
+        var sl = root.spectrumLeft, sr = root.spectrumRight
+        var temLR = sl && sl.length > 0 && sr && sr.length > 0
+        if (!s || s.length === 0) {
+            for (var i = 0; i < n; i++) { alvo[i] = -90; alvoB[i] = -90 }
+            alvoL = alvoR = -90
+            return
+        }
+        var espLR = plot.espelho && temLR
+        bandasEmDb(espLR ? sl : s, alvo, n)
+        bandasEmDb(espLR ? sr : s, alvoB, n)
+        var dl = energiaDb(sl), dr = energiaDb(sr)
+        if (dl !== null && dr !== null) { alvoL = dl; alvoR = dr }
+        else alvoL = alvoR = energiaDb(s)
     }
     function passo() {
         var agora = Date.now(), dt = Math.max(0.001, Math.min(0.1, (agora - antes) / 1000))
@@ -156,6 +197,11 @@ Item {
             if (nivel[i] >= pico[i]) { pico[i] = nivel[i]; picoAte[i] = agora + 900 }
             else if (agora > picoAte[i]) pico[i] = Math.max(-90, pico[i] - 28 * dt)
             if (nivel[i] > dbMin || pico[i] > dbMin) mexe = true
+            var ab = playing ? alvoB[i] : -90
+            nivelB[i] = segue(nivelB[i], ab)
+            if (nivelB[i] >= picoB[i]) { picoB[i] = nivelB[i]; picoBAte[i] = agora + 900 }
+            else if (agora > picoBAte[i]) picoB[i] = Math.max(-90, picoB[i] - 28 * dt)
+            if (nivelB[i] > dbMin || picoB[i] > dbMin) mexe = true
         }
         nivelL = segue(nivelL, playing ? alvoL : -90)
         nivelR = segue(nivelR, playing ? alvoR : -90)
@@ -286,6 +332,8 @@ Item {
                 required property int index
                 property real v: 0
                 property real p: 0
+                property real vR: 0          // meta' di sotto dello specchio (canale R)
+                property real pR: 0
                 readonly property bool arco: root.e.modo === "arco"
                 readonly property color cor: Qt.hsva(0.50 - 0.50 * index / root.e.n, 0.85, 1, 1)
                 readonly property real passoX: plot.width / root.e.n
@@ -305,17 +353,17 @@ Item {
                     y: plot.chao - b.p * plot.alt - height; width: parent.width; height: Math.max(1.5, 3 * root.s)
                     color: root.e.pico
                 }
-                Rectangle {     // metade de baixo do espelho
+                Rectangle {     // metade de baixo do espelho (canale R quando stereo)
                     visible: plot.espelho
-                    y: plot.chao; width: parent.width; height: plot.espelho ? b.v * plot.alt : 0
+                    y: plot.chao; width: parent.width; height: plot.espelho ? b.vR * plot.alt : 0
                     gradient: Gradient {
                         GradientStop { position: 0; color: root.e.base || "#000000" }
                         GradientStop { position: 1; color: root.e.topo || "#000000" }
                     }
                 }
-                Rectangle {
-                    visible: plot.espelho && b.p > 0.004
-                    y: plot.chao + b.p * plot.alt; width: parent.width; height: Math.max(1.5, 3 * root.s)
+                Rectangle {     // pico della meta' di sotto (canale R)
+                    visible: plot.espelho && b.pR > 0.004
+                    y: plot.chao + b.pR * plot.alt; width: parent.width; height: Math.max(1.5, 3 * root.s)
                     color: root.e.pico
                 }
                 Rectangle {     // reflexo, abaixo dos numeros

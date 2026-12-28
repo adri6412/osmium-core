@@ -102,8 +102,16 @@ void VuMeter::dropConnection(const char *why) {
 }
 
 void VuMeter::setSpectrum(const QVariantList &s) {
+    if (s.isEmpty()) setSpectrumLR({}, {});   // clearing the spectrum clears the per-channel ones
     if (s == m_spectrum) return;
     m_spectrum = s;
+    emit spectrumChanged();
+}
+
+void VuMeter::setSpectrumLR(const QVariantList &l, const QVariantList &r) {
+    if (l == m_spectrumL && r == m_spectrumR) return;
+    m_spectrumL = l;
+    m_spectrumR = r;
     emit spectrumChanged();
 }
 
@@ -141,6 +149,9 @@ void VuMeter::onRead() {
             if (l >= 0) m_peak[0] = l;
             if (r >= 0) m_peak[1] = r;
             setSpectrum(m.value("spectrum").toList());     // absent -> empty
+            // per-channel spectra for scenes with L/R bars; absent (mono source
+            // or older daemon) -> empty, and the scene falls back to `spectrum`
+            setSpectrumLR(m.value("spectrum_l").toList(), m.value("spectrum_r").toList());
         } else if (opcode == 0x9) pong(payload);
         else if (opcode == 0x8) { m_sock.abort(); m_buf.clear(); return; }
         off += need;

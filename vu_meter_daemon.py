@@ -99,6 +99,8 @@ class SqueezeliteVisualizer:
         # We want to send 32 bars to the frontend
         self.num_bars = 32
         self.last_spectrum = None
+        self.last_spectrum_l = None
+        self.last_spectrum_r = None
         self._hann_cache = {}
 
         # Track the last known buffer index to detect playback state
@@ -294,10 +296,11 @@ class SqueezeliteVisualizer:
     def read_audio_data(self):
         """Read current PCM data and calculate visualizer levels.
 
-        Also leaves the frame's frequency bands in self.last_spectrum (see
-        _spectrum), or None when there is none to show: DSD, a stalled
-        buffer, an error, numpy missing."""
-        self.last_spectrum = None
+        Also leaves the frame's frequency bands in self.last_spectrum (the
+        combined L+R mono spectrum) and the per-channel self.last_spectrum_l /
+        self.last_spectrum_r (see _spectrum), or None when there is none to
+        show: DSD, a stalled buffer, an error, numpy missing."""
+        self._set_spectrum(None)
         if not self.mmap_obj:
             if not self.connect():
                 return None
@@ -343,7 +346,7 @@ class SqueezeliteVisualizer:
                 dop_stereo = self._decode_dop(raw_samples, num_samples)
                 if dop_stereo is not None:
                     left_env, right_env = dop_stereo
-                    self.last_spectrum = self._dsd_spectrum('dop', buf_index, rate)
+                    self._set_spectrum(self._dsd_spectrum('dop', buf_index, rate))
                     return (self._bucket_rms(left_env, bars_per_channel),
                             self._bucket_rms(right_env, bars_per_channel))
 
@@ -352,11 +355,11 @@ class SqueezeliteVisualizer:
                 if rate >= _NATIVE_DSD_MIN_RATE:
                     native = self._decode_native_dsd(buf, rate)
                     if native is not None:
-                        self.last_spectrum = self._dsd_spectrum('native', buf_index, rate)
+                        self._set_spectrum(self._dsd_spectrum('native', buf_index, rate))
                         return (self._bucket_rms(native[0], bars_per_channel),
                                 self._bucket_rms(native[1], bars_per_channel))
                 try:
-                    self.last_spectrum = self._spectrum(buf_index, rate)
+                    self._set_spectrum(self._spectrum(buf_index, rate))
                 except Exception as e:      # the meters don't depend on it
                     print(f"Spectrum failed: {e}")
                 return self._stereo_levels_from_values(buf.astype(np.float64))
@@ -414,37 +417,33 @@ class SqueezeliteVisualizer:
             self._hann_cache[n] = w
         return w
 
+    def _set_spectrum(self, bundle):
+        """Store a (mono, left, right) band-list bundle (as returned by
+        _spectrum_from_samples) into last_spectrum / last_spectrum_l /
+        last_spectrum_r, or clear all three when bundle is None."""
+        if bundle is None:
+            self.last_spectrum = self.last_spectrum_l = self.last_spectrum_r = None
+        else:
+            self.last_spectrum, self.last_spectrum_l, self.last_spectrum_r = bundle
+
     def _power(self, x, n, rate):
-        """Mean per-bin power of the last n frames of x (numpy [N, C] float on
-        the +/-32767 scale), L and R averaged as powers (so out-of-phase
-        content doesn't cancel). A full-scale sine reads ~1.0 in its bin."""
+        """Per-bin, per-channel power of the last n frames of x (numpy [N, C]
+        float on the +/-32767 scale): returns [bins, C]. A full-scale sine
+        reads ~1.0 in its bin. The combined mono spectrum averages the columns
+        as powers (so out-of-phase content doesn't cancel); the per-channel
+        spectra take one column each."""
         n = min(n, x.shape[0])
         xs = x[-n:] / 32768.0
         esp = np.fft.rfft(xs * self._hann(n)[:, None], axis=0)
-        p = (esp.real ** 2 + esp.imag ** 2) / (n / 4.0) ** 2
-        return p.mean(axis=1)
+        return (esp.real ** 2 + esp.imag ** 2) / (n / 4.0) ** 2
 
-    def _spectrum_from_samples(self, x, rate):
-        """SPECTRUM_BANDS ints 0..100 (low to high) from a window of samples,
-        shared by the PCM path and the decoded-DSD path. x: numpy [N, C] float
-        on the +/-32767 scale (real PCM pairs, or L/R DSD envelopes). rate: the
-        sample rate of x (the decimated envelope rate for DSD). None if there
-        aren't enough samples. Needs numpy.
-
-        Dual-window band power (espectro Analisador.bandas): a long window for
-        bass, a short one from _SPEC_XOVER_HZ up; when a band spans fewer than
-        3 bins its geometric-centre bin is interpolated instead of summed. A
-        full-scale sine reads ~0 dBFS, then dB maps to percent on the same
-        scale and gamma as the meters."""
-        if rate <= 0:
-            rate = 44100
-        total = x.shape[0]
-        if total < 32:
-            return None
-        longo = min(total, self._SPEC_LONG_MAX)
-        curto = min(total, self._SPEC_SHORT if rate <= 50000 else self._SPEC_SHORT_HI)
-        pl = self._power(x, longo, rate)
-        pc = self._power(x, curto, rate)
+    def _bands(self, pl, pc, longo, curto, rate):
+        """SPECTRUM_BANDS ints 0..100 (low to high) from a long-window and a
+        short-window 1-D per-bin power vector (espectro Analisador.bandas): a
+        long window for bass, a short one from _SPEC_XOVER_HZ up; when a band
+        spans fewer than 3 bins its geometric-centre bin is interpolated
+        instead of summed. A full-scale sine reads ~0 dBFS, then dB maps to
+        percent on the same scale and gamma as the meters."""
         edges = np.geomspace(self._SPEC_F_LO, self._SPEC_F_HI, self.SPECTRUM_BANDS + 1)
         nyq = rate / 2.0
         out = np.empty(self.SPECTRUM_BANDS)
@@ -468,6 +467,34 @@ class SqueezeliteVisualizer:
         percent = np.clip((db - self._MIN_DB) / (self._MAX_DB - self._MIN_DB) * 100.0, 0.0, 100.0)
         percent = np.power(percent / 100.0, 1.2) * 100.0
         return [int(v) for v in percent]
+
+    def _spectrum_from_samples(self, x, rate):
+        """(mono, left, right) band lists from a window of samples, shared by
+        the PCM path and the decoded-DSD path. x: numpy [N, C] float on the
+        +/-32767 scale (real PCM pairs, or L/R DSD envelopes). rate: the sample
+        rate of x (the decimated envelope rate for DSD). None if there aren't
+        enough samples. Needs numpy.
+
+        `mono` is the combined L+R spectrum (unchanged from before, mean of the
+        per-channel powers); `left`/`right` are the per-channel spectra, so the
+        scenes can drive genuine L/R bars. With a single channel left and right
+        fall back to the mono spectrum."""
+        if rate <= 0:
+            rate = 44100
+        total = x.shape[0]
+        if total < 32:
+            return None
+        longo = min(total, self._SPEC_LONG_MAX)
+        curto = min(total, self._SPEC_SHORT if rate <= 50000 else self._SPEC_SHORT_HI)
+        pl = self._power(x, longo, rate)        # [bins, C]
+        pc = self._power(x, curto, rate)
+        mono = self._bands(pl.mean(axis=1), pc.mean(axis=1), longo, curto, rate)
+        if pl.shape[1] >= 2:
+            left = self._bands(pl[:, 0], pc[:, 0], longo, curto, rate)
+            right = self._bands(pl[:, 1], pc[:, 1], longo, curto, rate)
+        else:
+            left = right = mono
+        return (mono, left, right)
 
     def _spectrum(self, buf_index, rate):
         """Spectrum of the PCM squeezelite wrote last; None if the window can't
@@ -909,14 +936,19 @@ _IDLE_INTERVAL = 0.1
 _IDLE_SETTLE_FRAMES = 15
 
 
-def frame_json(stereo_levels, active, spectrum=None):
-    """One frame of the stream. `spectrum` (SqueezeliteVisualizer._spectrum)
-    is optional: clients that only draw meters ignore it, and it is left out
-    when there is none (DSD, nothing playing)."""
+def frame_json(stereo_levels, active, spectrum=None, spectrum_l=None, spectrum_r=None):
+    """One frame of the stream. `spectrum` (the combined L+R mono spectrum) is
+    optional: clients that only draw meters ignore it, and it is left out when
+    there is none (DSD, nothing playing). `spectrum_l`/`spectrum_r` are the
+    per-channel spectra, carried only when both are present, for scenes that
+    draw genuine L/R bars; older clients ignore them and keep using `spectrum`."""
     left, right = stereo_levels
     frame = {"levels_l": left, "levels_r": right, "active": active}
     if spectrum is not None:
         frame["spectrum"] = spectrum
+        if spectrum_l is not None and spectrum_r is not None:
+            frame["spectrum_l"] = spectrum_l
+            frame["spectrum_r"] = spectrum_r
     return json.dumps(frame)
 
 
@@ -945,7 +977,8 @@ async def vu_meter_server(websocket, path=None):
     def _squeezelite_payload(stereo_levels, active):
         # what squeezelite plays, when the DAC plays it; the spectrum of the
         # same frame rides along, so it is held back by the same delay
-        frame = delayed.push((stereo_levels, active, viz.last_spectrum))
+        frame = delayed.push((stereo_levels, active, viz.last_spectrum,
+                              viz.last_spectrum_l, viz.last_spectrum_r))
         return _payload(*frame) if frame else _payload((empty_left, empty_right), False)
 
     # Consecutive frames with no source feeding the meters. Only the branches
@@ -979,7 +1012,8 @@ async def vu_meter_server(websocket, path=None):
                 idle_frames = 0
                 delayed.clear()
                 active = any(l > 0 for l in roon_levels[0]) or any(l > 0 for l in roon_levels[1])
-                await websocket.send(_payload(roon_levels, active, roon_viz.last_spectrum))
+                await websocket.send(_payload(roon_levels, active, roon_viz.last_spectrum,
+                                              roon_viz.last_spectrum_l, roon_viz.last_spectrum_r))
                 continue
 
             bt_levels = bt_tap.read_levels(viz)
