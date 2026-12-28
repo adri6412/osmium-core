@@ -2845,9 +2845,9 @@ Item {
         // This project and Lyrion first, from the API when it has answered:
         // the name Lyrion is never left out of this page
         var c = credits || {}, p = c.project || {}, ly = c.lyrion || {}
-        var pr = info("Osmium Sound " + String(p.version || cfg.version || ""), String(p.license || "AGPL-3.0-only")); pr.mono = true; pr.hh = 64; pr.tone = "tp"
+        var pr = info("Osmium Sound " + String(p.version || cfg.version || ""), String(p.license || "AGPL-3.0-only")); pr.mono = true; pr.hh = 64; pr.tone = "tp"; pr.nav = true
         pr.extra = Tr.t("settings.thirdPartyNotices.projectNote")
-        var lr = info(String(ly.name || "Lyrion Music Server"), String(ly.license || "GPL-2.0+")); lr.mono = true; lr.hh = 64; lr.tone = "tp"
+        var lr = info(String(ly.name || "Lyrion Music Server"), String(ly.license || "GPL-2.0+")); lr.mono = true; lr.hh = 64; lr.tone = "tp"; lr.nav = true
         lr.extra = (ly.version ? String(ly.version) + " — " : "") + Tr.t("settings.thirdPartyNotices.lyrionNote")
         // chi ha contribuito al progetto con codice e/o asset (dalla API /credits)
         var contrib = c.contributors || []
@@ -2857,7 +2857,7 @@ Item {
             for (var ci = 0; ci < contrib.length; ci++) {
                 var co = contrib[ci]
                 var cr = info(String(co.name || ""), Tr.t("settings.thirdPartyNotices.roles." + String(co.work || "")))
-                cr.mono = true; cr.hh = 44; cr.tone = "tp"
+                cr.mono = true; cr.hh = 44; cr.tone = "tp"; cr.nav = true
             }
         }
         if (c.packages_available) helpText(Tr.tf("settings.thirdPartyNotices.debianCount", "n", String((c.packages || []).length)), 12)
@@ -2867,7 +2867,7 @@ Item {
             var h = labelText(String(s.section || ""), 12); h.dim = true
             for (var j = 0; j < (s.entries || []).length; j++) {
                 var e = s.entries[j]
-                var r = info(String(e.name || ""), String(e.license || "")); r.mono = true; r.hh = 64; r.tone = "tp"   // nome bianco, licenza silver/80
+                var r = info(String(e.name || ""), String(e.license || "")); r.mono = true; r.hh = 64; r.tone = "tp"; r.nav = true   // nome bianco, licenza silver/80
                 var ver = String(e.version || ""), no = String(e.notes || "")
                 r.extra = ver && no ? ver + " — " + no : no || ver
                 if (!r.extra) r.hh = 44
