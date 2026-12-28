@@ -308,6 +308,10 @@
         "label": "Animationen",
         "desc": "Eine CD, ein CD-Wechsler, eine Schallplatte oder eine Musikkassette statt der VU-Meter"
       },
+      "spectrum": {
+        "label": "Spektrum",
+        "desc": "Ein Spektrum-Analysator statt der VU-Meter"
+      },
       "display": {
         "label": "Bildschirmmodus",
         "desc": "Oberfläche auf dem Bildschirm oder headless"
@@ -1113,6 +1117,11 @@
       "storeCheck": "Erneut prüfen",
       "removeConfirm": "Die Animation «{name}» vom Gerät entfernen? Du kannst sie später erneut herunterladen.",
       "storeFailed": "Der Animations-Store hat nicht geantwortet"
+    },
+    "spettro": {
+      "help": "Wähle einen Look: Der Analysator erscheint, wenn die VU-Meter aus sind.",
+      "saved": "Spektrum-Stil gespeichert",
+      "failed": "Spektrum-Stil konnte nicht gespeichert werden"
     },
     "display": {
       "currentLabel": "Aktuell",

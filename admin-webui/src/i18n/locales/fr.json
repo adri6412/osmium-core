@@ -309,6 +309,10 @@
         "label": "Animations",
         "desc": "Un CD, un changeur de CD, un vinyle ou une cassette à la place des vumètres"
       },
+      "spectrum": {
+        "label": "Spectre",
+        "desc": "Un analyseur de spectre à la place des VU-mètres"
+      },
       "display": {
         "label": "Mode d'affichage",
         "desc": "Interface à l'écran ou sans écran"
@@ -1115,6 +1119,11 @@
       "storeCheck": "Vérifier à nouveau",
       "removeConfirm": "Retirer l'animation « {name} » de l'appareil ? Vous pourrez la télécharger à nouveau plus tard.",
       "storeFailed": "La boutique d'animations n'a pas répondu"
+    },
+    "spettro": {
+      "help": "Choisissez un style : l'analyseur s'affiche quand les VU-mètres sont éteints.",
+      "saved": "Style du spectre enregistré",
+      "failed": "Impossible d'enregistrer le style du spectre"
     },
     "display": {
       "currentLabel": "Actuel",

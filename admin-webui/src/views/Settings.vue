@@ -60,6 +60,9 @@ const sections = computed(() => [
   // What the kiosk draws in place of the meters when they are off. Only the
   // choice lives here: the animations themselves exist on the device screen.
   { key: 'animations', icon: 'sparkles', label: t('settings.sections.animations.label'), desc: t('settings.sections.animations.desc') },
+  // The spectrum analyser: one scene with a device-wide style. Like the
+  // animations above, only the pick lives here; the analyser runs on the device.
+  { key: 'spectrum', icon: 'audio-lines', label: t('settings.sections.spectrum.label'), desc: t('settings.sections.spectrum.desc') },
   { key: 'display',  icon: 'monitor',    label: t('settings.sections.display.label'),   desc: t('settings.sections.display.desc') },
   { key: 'timezone',  icon: 'history',   label: t('settings.sections.timezone.label'),  desc: t('settings.sections.timezone.desc') },
   { key: 'updates',   icon: 'refresh-cw', label: t('settings.sections.updates.label'),  desc: t('settings.sections.updates.desc') },
@@ -93,7 +96,7 @@ const grp = ref('');
 const groups = [
   { id: 'music',   icon: 'library',  secs: ['sources', 'cdRip', 'lyrion', 'playback', 'recommend'] },
   { id: 'sound',   icon: 'volume-2', secs: ['audio', 'audioAdvanced', 'zones', 'btSpeakers', 'extPlayers', 'roon'] },
-  { id: 'look',    icon: 'monitor',  secs: ['vuMeters', 'animations', 'display', 'language'] },
+  { id: 'look',    icon: 'monitor',  secs: ['vuMeters', 'animations', 'spectrum', 'display', 'language'] },
   { id: 'control', icon: 'remote',   secs: ['remote', 'companion', 'companionIos'] },
   { id: 'network', icon: 'wifi',     secs: ['network', 'tailscale', 'services', 'account', 'privacy'] },
   { id: 'system',  icon: 'info',     secs: ['timezone', 'updates', 'backup', 'system', 'systemTweaks', 'drivers', 'notices'] },
@@ -1426,6 +1429,55 @@ async function setNpAnimation(animation) {
   else say(bodyMsg(r, t('settings.animations.failed')), true);
 }
 
+// ── Spectrum analyser ──────────────────────────────────────────────
+// The spectrum is one Now Playing scene (animation "espectro") with a
+// device-wide style. Only the pick lives here, like the animations above;
+// the analyser itself runs on the device screen. Each style shows a small
+// preview built from its own palette (there is no still to capture).
+const spectrumStyle = ref('neon');
+const spectrumStyles = ref([]);
+async function loadSpectrumStyle() {
+  const r = await api.sys('spectrum_style');
+  if (!r.ok) return;
+  spectrumStyle.value = r.data.style || 'neon';
+  spectrumStyles.value = Array.isArray(r.data.styles) ? r.data.styles : [];
+}
+function spectrumStyleName(s) { return (s.name && (s.name[lang.value] || s.name.en)) || s.id; }
+// the gradient each style's bars are drawn with (bottom → top), and the
+// backdrop for the Canvas-drawn ones; evokes Espectro.qml without a still.
+const SPECTRUM_PALETTE = {
+  neon:     { bars: ['#7ffcff', '#0a8fd0'] },
+  fogo:     { bars: ['#ffb02e', '#e0122a'] },
+  espelho:  { bars: ['#b8fff0', '#12d8a4'] },
+  arco:     { rainbow: true },
+  prata:    { bars: ['#ffffff', '#8fb4d8'] },
+  estrelas: { bg: '#061024', bars: ['#8ff6ff', '#0a7fb4'] },
+  montanha: { bg: '#07140a', bars: ['#ecffa0', '#2a6400'] },
+  pontos:   { bg: '#1b2030', bars: ['#8ff6ff', '#0a7fb4'] },
+  capsulas: { bg: '#000000', bars: ['#3fdcff', '#ff5b7a'] },
+};
+const SPECTRUM_BAR_H = [0.42, 0.7, 0.52, 0.9, 0.62, 0.8, 0.46, 0.66, 0.5];
+function spectrumBg(id) { return (SPECTRUM_PALETTE[id] || {}).bg || 'transparent'; }
+function spectrumBarStyle(id, i) {
+  const p = SPECTRUM_PALETTE[id] || {};
+  const h = Math.round(SPECTRUM_BAR_H[i % SPECTRUM_BAR_H.length] * 100);
+  if (p.rainbow) return { height: h + '%', background: 'hsl(' + Math.round((i / SPECTRUM_BAR_H.length) * 300) + ', 90%, 60%)' };
+  const bars = p.bars || ['#8ff6ff', '#0a7fb4'];
+  return { height: h + '%', background: 'linear-gradient(to top, ' + bars[1] + ', ' + bars[0] + ')' };
+}
+const spectrumChosen = (id) => npAnimation.value === 'espectro' && spectrumStyle.value === id;
+async function setSpectrumStyle(id) {
+  if (id !== spectrumStyle.value) {
+    const r = await api.sysPost('spectrum_style', { style: id });
+    if (!r.ok || r.data.success === false) { say(bodyMsg(r, t('settings.spettro.failed')), true); return; }
+    spectrumStyle.value = r.data.style || id;
+  }
+  // choosing a style also selects the scene (the meters are already off here)
+  if (npAnimation.value !== 'espectro') { await setNpAnimation('espectro'); return; }
+  say(t('settings.spettro.saved'));
+}
+watch(open, (k) => { if (k === 'spectrum') loadSpectrumStyle(); });
+
 // ── VU meter store ─────────────────────────────────────────────────
 // More looks published by Osmium Sound, downloaded by the device itself (the
 // list is signed and checked there). Re-read while the device checks the
@@ -2121,7 +2173,7 @@ async function saveBackupScheduled(v) {
 
 onMounted(async () => {
   loadNet(); loadIpv4(); loadAudio(); loadDsp(); loadFir(); loadToggles(); loadShell(); loadLms(); loadLyrion(); loadSkin(); loadPlayback();
-  loadMode(); loadEngine(); loadPlayerEnabled(); loadUiRes(); loadUiScreens(); loadUiRefresh(); loadUiRotation(); loadPointer(); loadTimezone(); loadVuMeter(); loadVuStyle(); loadVuStore(false); loadNpAnimation(); loadAnimStore(false); loadAutoExpand(); loadChannel(); checkAll(); resumePlanIfRunning(); loadBackups(); loadTailscale(); loadDisplayPanels();
+  loadMode(); loadEngine(); loadPlayerEnabled(); loadUiRes(); loadUiScreens(); loadUiRefresh(); loadUiRotation(); loadPointer(); loadTimezone(); loadVuMeter(); loadVuStyle(); loadVuStore(false); loadNpAnimation(); loadAnimStore(false); loadSpectrumStyle(); loadAutoExpand(); loadChannel(); checkAll(); resumePlanIfRunning(); loadBackups(); loadTailscale(); loadDisplayPanels();
   timezonePoll = setInterval(pollTimezone, 10000);
   // Tell the global UpdateProgressOverlay (mounted in App.vue) that this page
   // owns the OTA modal while it's open, so the two never render on top of
@@ -3169,6 +3221,31 @@ function drvStartPoll() {
       <button v-if="animStore.loaded && !animStore.checking && !animStore.busy" class="ghost" style="margin-top: 12px;" @click="checkAnimStore">
         {{ t('settings.animations.storeCheck') }}
       </button>
+    </div>
+
+    <!-- Spectrum analyser -->
+    <div class="card" v-if="open === 'spectrum'">
+      <p class="sub">{{ t('settings.spettro.help') }}</p>
+      <template v-if="vuMeter">
+        <p class="muted" style="margin: 0 0 12px;">{{ t('settings.animations.vuOnNote') }}</p>
+        <button class="secondary" @click="setVuMeter(false)">{{ t('settings.animations.turnOffVu') }}</button>
+      </template>
+      <template v-else>
+        <div class="vu-grid">
+          <button v-for="s in spectrumStyles" :key="s.id" type="button" class="vu-skin"
+                  :class="{ sel: spectrumChosen(s.id) }" @click="setSpectrumStyle(s.id)">
+            <span class="anim-preview" :style="{ background: spectrumBg(s.id) }">
+              <span class="sp-bars">
+                <span v-for="i in 9" :key="i" class="sp-bar" :style="spectrumBarStyle(s.id, i - 1)"></span>
+              </span>
+            </span>
+            <span class="vu-skin-name">
+              <span>{{ spectrumStyleName(s) }}</span>
+              <span v-if="spectrumChosen(s.id)" class="check">✓</span>
+            </span>
+          </button>
+        </div>
+      </template>
     </div>
 
     <!-- Display mode -->

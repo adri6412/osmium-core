@@ -309,6 +309,10 @@
         "label": "Animace",
         "desc": "CD, měnič CD, vinylová deska nebo kazeta místo VU metrů"
       },
+      "spectrum": {
+        "label": "Spektrum",
+        "desc": "Spektrální analyzátor místo VU metrů"
+      },
       "display": {
         "label": "Režim obrazovky",
         "desc": "Rozhraní na displeji nebo režim bez obrazovky"
@@ -1115,6 +1119,11 @@
       "storeCheck": "Zkontrolovat znovu",
       "removeConfirm": "Opravdu odebrat animaci „{name}“ ze zařízení? Později si ji můžete znovu stáhnout.",
       "storeFailed": "Obchod s animacemi neodpovídá"
+    },
+    "spettro": {
+      "help": "Vyberte vzhled: analyzátor se zobrazí, když jsou VU metry vypnuté.",
+      "saved": "Styl spektra uložen",
+      "failed": "Styl spektra se nepodařilo uložit"
     },
     "display": {
       "currentLabel": "Aktuální",

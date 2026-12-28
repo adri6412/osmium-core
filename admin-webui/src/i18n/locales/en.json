@@ -309,6 +309,10 @@
         "label": "Animations",
         "desc": "A CD, a CD changer, a vinyl record or a cassette instead of the VU meters"
       },
+      "spectrum": {
+        "label": "Spectrum",
+        "desc": "A spectrum analyser instead of the VU meters"
+      },
       "display": {
         "label": "Display mode",
         "desc": "On-screen interface or headless"
@@ -1115,6 +1119,11 @@
       "storeCheck": "Check again",
       "removeConfirm": "Remove the animation “{name}” from the device? You can download it again later.",
       "storeFailed": "The animation store did not answer"
+    },
+    "spettro": {
+      "help": "Pick a look: the analyser comes on when the VU meters are off.",
+      "saved": "Spectrum style saved",
+      "failed": "Could not save the spectrum style"
     },
     "display": {
       "currentLabel": "Current",

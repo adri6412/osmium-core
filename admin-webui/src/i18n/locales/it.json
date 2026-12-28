@@ -309,6 +309,10 @@
         "label": "Animazioni",
         "desc": "Un CD, un caricatore CD, un disco in vinile o una musicassetta al posto dei VU meter"
       },
+      "spectrum": {
+        "label": "Spettro",
+        "desc": "Un analizzatore di spettro al posto dei VU meter"
+      },
       "display": {
         "label": "Modalità schermo",
         "desc": "Interfaccia su schermo o headless"
@@ -1115,6 +1119,11 @@
       "storeCheck": "Controlla di nuovo",
       "removeConfirm": "Rimuovere l'animazione «{name}» dall'apparecchio? Potrai scaricarla di nuovo in seguito.",
       "storeFailed": "Lo store delle animazioni non ha risposto"
+    },
+    "spettro": {
+      "help": "Scegli uno stile: l'analizzatore parte quando i VU meter sono spenti.",
+      "saved": "Stile spettro salvato",
+      "failed": "Impossibile salvare lo stile dello spettro"
     },
     "display": {
       "currentLabel": "Attuale",
