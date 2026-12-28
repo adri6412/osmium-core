@@ -82,8 +82,8 @@ def np_qml(name, text):
             'RoundButton { x: root.pad; y: 12; width: 38; height: 38; icon: "chevron-down"; iconSize: 22; onClicked: root.collapse() }',
             'RoundButton { x: root.pad; y: 12; width: 38; height: 38; visible: false; icon: "chevron-down"; iconSize: 22; onClicked: root.collapse() }')
         text = qml_patch(name, text,
-            "            id: clockPill\n            width: clockText.implicitWidth + 32; height: 36",
-            "            id: clockPill\n            visible: false\n            width: clockText.implicitWidth + 32; height: 36")
+            "            id: clockPill\n            width: clockRow.width + 24; height: 36",
+            "            id: clockPill\n            visible: false\n            width: clockRow.width + 24; height: 36")
         # The sleep timer: hidden on /np. The moon button carries its OWN
         # `visible:` binding (Roon vs Lyrion, added when Roon landed), so we must
         # REPLACE that binding — NOT inject a second `visible:` inline. Two
