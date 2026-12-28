@@ -496,9 +496,12 @@ Item {
             np.toggleStage()
             return
         // il prossimo skin dei VU / la prossima animazione, anche dalla
-        // libreria: il riquadro dice il nome di quello che e' venuto su
-        case "nextVu": if (Player.isOwn) np.cycleLook("vu"); return
-        case "nextAnimation": np.cycleLook("anim"); return
+        // libreria: il riquadro dice il nome di quello che e' venuto su.
+        // entrambi i tasti "next" sono contestuali: scorrono ciò che è
+        // selezionato (i VU se sei sui VU, le animazioni se sei sulle animazioni,
+        // gli stili dello spettro se sei sullo spettro)
+        case "nextVu":
+        case "nextAnimation": np.cycleCurrent(); return
         // CD changer disc +/- : jump to the next / previous loaded disc
         case "nextDisc": app.changeDisc(1); return
         case "prevDisc": app.changeDisc(-1); return

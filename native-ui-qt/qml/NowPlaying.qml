@@ -20,7 +20,11 @@ Item {
     // lo spettro ('espectro') è un'animazione per il disegno (animChosen/effAnim
     // sopra lo mostrano) ma ha il suo pulsante: per l'evidenziazione dei due
     // pulsanti lo spettro conta a parte, non fra le Animazioni
+    // lo spettro è l'animazione "espectro"; gli id per-stile "spectrum-*" sono
+    // ritirati ma una scelta vecchia può ancora averli (rendono comunque lo
+    // spettro), quindi contano anche quelli
     readonly property bool spectrumChosen: Player.npAnimation === "espectro"
+                                         || (Player.npAnimation || "").indexOf("spectrum-") === 0
     readonly property bool animOnly: animChosen && !spectrumChosen
     property bool shown: false                         // a video (VU attivi solo qui)
     // the box shows the lyrics: chosen, or nothing else to show there
@@ -92,6 +96,19 @@ Item {
     }
     // il prossimo skin dei VU / la prossima animazione, senza aprire la scelta
     function cycleLook(kind) { chooser.cycle(kind) }
+    // cosa è selezionato ora: "vu" se i VU sono accesi, "spectrum" se l'animazione
+    // è lo spettro, "anim" per un'altra animazione, "" se niente è selezionato
+    readonly property string currentLook: Player.vuEnabled ? "vu"
+                                         : spectrumChosen ? "spectrum"
+                                         : animChosen ? "anim" : ""
+    // il tasto "next" contestuale: scorre ciò che è selezionato — i VU se sei sui
+    // VU, le animazioni se sei sulle animazioni, gli stili dello spettro se sei
+    // sullo spettro (i VU solo sul nostro DAC, come la scelta dei VU)
+    function cycleCurrent() {
+        var k = root.currentLook
+        if (k === "" || (k === "vu" && !Player.isOwn)) return
+        chooser.cycle(k)
+    }
     // CD changer DISC +/- when the changer is not the on-screen animation:
     // a plain jump to the next/previous album in the queue (NpAnimation.changeDisc)
     function changeDisc(dir) { npAnim.changeDisc(dir) }
@@ -232,6 +249,15 @@ Item {
                 fg: !Player.vuEnabled && root.spectrumChosen ? Theme.gold : Theme.white
                 onClicked: chooser.open("spectrum")
             }
+            RoundButton {                         // i testi (karaoke) <-> VU / animazione; nascosto se nessuno dei due è disponibile
+                width: 36; height: 36
+                visible: (Player.vuEnabled && Player.isOwn) || (!Player.vuEnabled && root.animChosen)
+                icon: root.viewVu ? "mic-2" : (Player.vuEnabled ? "vu-meter" : "disc-3"); iconSize: 18
+                bg: !root.viewVu ? Theme.goldA(0.3) : Theme.wa(0.10)
+                bgPress: !root.viewVu ? Theme.goldA(0.3) : Theme.wa(0.20)
+                fg: !root.viewVu ? Theme.gold : Theme.white
+                onClicked: root.toggleView()
+            }
         }
     }
     Text {
@@ -241,17 +267,11 @@ Item {
         color: Player.isOwn ? Theme.silverA(0.7) : Theme.gold; font.family: Theme.font; font.pixelSize: 10; font.letterSpacing: 2.5
     }
     RoundButton {                                 // player da pilotare (#99)
-        x: root.width - root.pad - 34 * 5 - 32; y: 14; width: 34; height: 34; icon: "speaker"; iconSize: 18
+        x: root.width - root.pad - 34 * 4 - 24; y: 14; width: 34; height: 34; icon: "speaker"; iconSize: 18
         bg: Player.isOwn ? Theme.wa(0.10) : Theme.goldA(0.3)
         bgPress: Player.isOwn ? Theme.wa(0.20) : Theme.goldA(0.3)
         fg: Player.isOwn ? Theme.white : Theme.gold
         onClicked: root.openPlayerPicker()
-    }
-    RoundButton {                                 // VU or animation <-> lyrics (hidden when neither is available)
-        x: root.width - root.pad - 34 * 4 - 24; y: 14; width: 34; height: 34
-        visible: (Player.vuEnabled && Player.isOwn) || (!Player.vuEnabled && root.animChosen)
-        icon: root.viewVu ? "mic-2" : (Player.vuEnabled ? "vu-meter" : "disc-3"); iconSize: 18
-        onClicked: root.toggleView()
     }
     RoundButton { x: root.width - root.pad - 34 * 3 - 16; y: 14; width: 34; height: 34; icon: "list-music"; iconSize: 18; visible: Player.source !== "roon"; onClicked: root.openQueue() }   // Lyrion's queue: not Roon's
     RoundButton {
