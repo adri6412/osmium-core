@@ -33,6 +33,11 @@ class VuMeter : public QObject {
     // draws them does its own). Empty when the daemon has none: DSD, nothing
     // playing, an older daemon, Vu not active.
     Q_PROPERTY(QVariantList spectrum READ spectrum NOTIFY spectrumChanged)
+    // Per-channel spectra (left / right), same shape as `spectrum`, for scenes
+    // that draw genuine L/R bars. Empty, or equal to `spectrum`, when the
+    // daemon sends only the combined spectrum (mono source, older daemon).
+    Q_PROPERTY(QVariantList spectrumLeft READ spectrumLeft NOTIFY spectrumChanged)
+    Q_PROPERTY(QVariantList spectrumRight READ spectrumRight NOTIFY spectrumChanged)
 public:
     explicit VuMeter(QObject *parent = nullptr);
     bool active() const { return m_active; }
@@ -47,6 +52,8 @@ public:
     double peakLeft() const { return m_hold[0]; }
     double peakRight() const { return m_hold[1]; }
     QVariantList spectrum() const { return m_spectrum; }
+    QVariantList spectrumLeft() const { return m_spectrumL; }
+    QVariantList spectrumRight() const { return m_spectrumR; }
     // The needle spring of the skin in use (VU skins' effects.ballistics):
     // stiffness, damping, mass; a value <= 0 keeps the default.
     Q_INVOKABLE void setBallistics(double stiffness, double damping, double mass);
@@ -66,6 +73,7 @@ private:
     void pong(const QByteArray &payload);
     void dropConnection(const char *why);
     void setSpectrum(const QVariantList &s);
+    void setSpectrumLR(const QVariantList &l, const QVariantList &r);
     QTcpSocket m_sock;
     QByteArray m_buf;
     bool m_active = false, m_upgraded = false;
@@ -80,5 +88,5 @@ private:
     double m_fall = 40;
     double m_hold[2] = {0, 0}, m_shownHold[2] = {-1000, -1000};
     qint64 m_holdUntil[2] = {0, 0};
-    QVariantList m_spectrum;
+    QVariantList m_spectrum, m_spectrumL, m_spectrumR;
 };

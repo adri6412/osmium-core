@@ -4,6 +4,17 @@
     "flag": "🇬🇧",
     "locale": "en-US"
   },
+  "analytics": {
+    "title": "Anonymous statistics",
+    "intro": "Help improve Osmium by sharing anonymous usage statistics.",
+    "osmiumTitle": "Osmium statistics",
+    "osmiumHelp": "Help improve Osmium? Turning this on shares anonymous usage statistics, so the project can collect the essential data it needs to understand how it is progressing: a random ID not tied to your hardware, the version you run and a rough description of the device. No personal data, no music and no IP address is stored. You can change this any time in Settings.",
+    "lyrionTitle": "Lyrion statistics",
+    "lyrionHelp": "Also share anonymous Lyrion (LMS) statistics? This turns on Lyrion's own anonymous usage reporting. You can change this any time in Settings.",
+    "yes": "Yes, help the project",
+    "no": "No thanks",
+    "settingsTitle": "Anonymous statistics"
+  },
   "common": {
     "back": "Back",
     "next": "Next",
@@ -448,6 +459,8 @@
       "vuHint": "Pick a look: the meters come on",
       "animTitle": "Animations",
       "animHint": "Pick one: it takes the meters' place",
+      "spectrumTitle": "Spectrum",
+      "spectrumHint": "Pick a look: the analyser comes on",
       "loadError": "The list did not arrive"
     },
     "view": {
@@ -697,6 +710,8 @@
       "playback": "Playback",
       "vuMeters": "VU Meters",
       "animations": "Animations",
+      "spettro": "Spectrum",
+      "clock": "Clock",
       "library": "Library",
       "dsp": "DSP / Equalizer",
       "multiroom": "Lyrion Music Server",
@@ -706,6 +721,7 @@
       "webRemote": "Android Companion",
       "webRemoteIos": "iPhone / iPad (LyrPlay)",
       "ssh": "SSH Access",
+      "privacy": "Anonymous statistics",
       "pointer": "Mouse pointer",
       "uiResolution": "Interface resolution",
       "uiScreens": "More than one screen",
@@ -768,6 +784,15 @@
       "cassette": "Cassette",
       "cdfront": "CD player",
       "changer": "CD changer",
+      "spectrum-neon": "Spectrum · Neon",
+      "spectrum-fire": "Spectrum · Fire",
+      "spectrum-mirror": "Spectrum · Mirror",
+      "spectrum-rainbow": "Spectrum · Rainbow",
+      "spectrum-silver": "Spectrum · Silver",
+      "spectrum-stars": "Spectrum · Stars",
+      "spectrum-mountain": "Spectrum · Mountain",
+      "spectrum-dots": "Spectrum · Dots",
+      "spectrum-capsules": "Spectrum · Capsules",
       "fireplace": "Fireplace",
       "seasonNotice": "Merry Christmas! Until 6 January the Now Playing screen can show a fireplace whose flames dance with the music.",
       "seasonOn": "Turn it on",
@@ -778,6 +803,20 @@
       "storeEmpty": "There are no other animations to download at the moment.",
       "storeCheck": "Check again",
       "removeConfirm": "Remove the animation “{name}” from this device? You can download it again later."
+    },
+    "spettro": {
+      "help": "Instead of the VU meters, the Now Playing screen can show a spectrum analyser that moves with the music. Pick one of nine looks."
+    },
+    "clock": {
+      "help": "The full-screen clock that appears after a minute of quiet, or when you raise it from Now Playing. Choose how it looks.",
+      "option": {
+        "classic": "Classic",
+        "nixie": "Nixie tubes"
+      },
+      "optionHelp": {
+        "classic": "Large plain digits",
+        "nixie": "Glowing Nixie valve tubes"
+      }
     },
     "uiMotion": {
       "help": "How much the screen moves when you touch it. The movement is short and stops by itself, so it costs the graphics chip next to nothing; turn it down if you prefer the interface to stand still.",
@@ -1223,7 +1262,16 @@
       "projectNote": "The project's own code is released under the GNU AGPL-3.0-only; commercial licenses are available from info@osmiumsound.it. Source: github.com/adri6412/osmium-sound",
       "lyrionNote": "Independent project, not affiliated with Osmium Sound. Installed from the official LMS-Community server; source: github.com/LMS-Community/slimserver",
       "debianCount": "Debian packages in this image: {n}. The full list with every license is in the web admin, Settings → Licenses & credits.",
-      "debianMissing": "The package list of this image is not available."
+      "debianMissing": "The package list of this image is not available.",
+      "contributorsTitle": "Contributors",
+      "contributorsIntro": "People who contributed code and/or assets to the project:",
+      "roles": {
+        "deTranslation": "German translation",
+        "frTranslation": "French translation",
+        "csTranslation": "Czech translation",
+        "vumeter": "VU meters",
+        "spectrum": "Spectrum analyser"
+      }
     },
     "cdRip": {
       "ripNow": "Rip the CD",

@@ -496,9 +496,12 @@ Item {
             np.toggleStage()
             return
         // il prossimo skin dei VU / la prossima animazione, anche dalla
-        // libreria: il riquadro dice il nome di quello che e' venuto su
-        case "nextVu": if (Player.isOwn) np.cycleLook("vu"); return
-        case "nextAnimation": np.cycleLook("anim"); return
+        // libreria: il riquadro dice il nome di quello che e' venuto su.
+        // entrambi i tasti "next" sono contestuali: scorrono ciò che è
+        // selezionato (i VU se sei sui VU, le animazioni se sei sulle animazioni,
+        // gli stili dello spettro se sei sullo spettro)
+        case "nextVu":
+        case "nextAnimation": np.cycleCurrent(); return
         // CD changer disc +/- : jump to the next / previous loaded disc
         case "nextDisc": app.changeDisc(1); return
         case "prevDisc": app.changeDisc(-1); return
@@ -686,6 +689,12 @@ Item {
     SeasonNotice {
         blocked: wizard.active || screensaver.covering || app.busyOverlay || app.tutorialPending
     }
+    // the anonymous-analytics consent, asked once per install after an OTA update
+    AnalyticsConsent {
+        blocked: wizard.active || screensaver.covering || dialogs.active || vk.active || ota.active
+                 || app.busyOverlay || tutorial.active || remoteTour.active || remotePair.active
+                 || app.tutorialPending
+    }
     // "add a remote", from Settings → Remote control
     RemotePairWizard { id: remotePair; anchors.fill: parent }
     // the practice run: every remote key comes here first while it is open
@@ -725,6 +734,7 @@ Item {
     Screensaver {
         id: screensaver
         anchors.fill: parent
+        devScale: app.devicePixelScale
         // un minuto senza tocchi e niente in riproduzione (era 5, come App.jsx)
         idleMs: 60 * 1000
         lastInput: app.lastInput

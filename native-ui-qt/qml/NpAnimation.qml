@@ -25,6 +25,9 @@ Item {
     property real devScale: 1
     property bool live: true
     property bool active: false
+    // solo per le anteprime del selettore Spettro: forza la scena 'espectro' su
+    // uno stile fisso (indice in Espectro.estilos); -1 = segue Player.spectrumStyle
+    property int forceStyle: -1
     // the CD changer in the albums view (ChangerView): its own list of discs
     // in place of App.changerScene ([{ album, art }]), the file holding only
     // those, and the scene itself to put discs in (prepare / insert)
@@ -33,7 +36,15 @@ Item {
     readonly property Item scene: loader.item
 
     readonly property var builtin: ({ cd: "AnimCd.qml", cdfront: "AnimCdFront.qml", changer: "AnimChanger.qml", vinyl: "AnimVinyl.qml", cassette: "AnimCassette.qml",
-                                    fireplace: "AnimFire.qml" })
+                                    fireplace: "AnimFire.qml", espectro: "Espectro.qml",
+                                    // le nove scene Spettro: la stessa Espectro.qml, ognuna bloccata su uno stile
+                                    "spectrum-neon": "Espectro.qml", "spectrum-fire": "Espectro.qml", "spectrum-mirror": "Espectro.qml",
+                                    "spectrum-rainbow": "Espectro.qml", "spectrum-silver": "Espectro.qml", "spectrum-stars": "Espectro.qml",
+                                    "spectrum-mountain": "Espectro.qml", "spectrum-dots": "Espectro.qml", "spectrum-capsules": "Espectro.qml" })
+    // id scena -> indice dello stile in Espectro.estilos; -1 (assente) = scena a
+    // ciclo legacy "espectro". Passato come `fixedStyle` in inputs().
+    readonly property var espectroStyle: ({ "spectrum-neon": 0, "spectrum-fire": 1, "spectrum-mirror": 2, "spectrum-rainbow": 3,
+                                          "spectrum-silver": 4, "spectrum-stars": 5, "spectrum-mountain": 6, "spectrum-dots": 7, "spectrum-capsules": 8 })
     // a store scene: anim.json's `scene`, a flat .qml name inside its folder
     function storeScene(k) {
         if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(k)) return ""
@@ -101,6 +112,14 @@ Item {
             playing: root.playing, hasTrack: root.hasTrack, progress: root.progress, artwork: root.artwork,
             mediaKey: root.mediaKey, title: root.title, subtitle: root.subtitle
         }
+        // per le nove scene Spettro: lo stile fisso (indice). Dato solo a loro:
+        // passarlo alle altre scene (cd, vinile, cassetta...) che non lo
+        // dichiarano fa "Cannot assign to non-existent property fixedStyle".
+        if (root.espectroStyle[root.kind] !== undefined) o.fixedStyle = root.espectroStyle[root.kind]
+        else if (root.forceStyle >= 0 && root.builtin[root.kind] === "Espectro.qml") o.fixedStyle = root.forceStyle
+        // la scena Spettro ('espectro') legge lo stile scelto da Player.spectrumStyle;
+        // le anteprime (forceStyle>=0 o !live) usano invece fixedStyle, styleId vuoto
+        if (root.builtin[root.kind] === "Espectro.qml") o.styleId = (root.live && root.forceStyle < 0) ? Player.spectrumStyle : ""
         // The CD changer places the disc playing in its drive as it is
         // created: it must know its discs (which slot holds the album) and
         // the power from the start. Given only by the bindings below, a
@@ -163,6 +182,13 @@ Item {
     // A scene with a display (the CD players' LCD) also declares the queue
     // position, the time and the repeat / random modes.
     readonly property bool display: loader.item !== null && loader.item.trackIndex !== undefined
+    // The loaded scene feeds on the VU daemon: a level-meter scene (the cassette
+    // declares levelL) or a spectrum scene (espectro / fireplace declare
+    // spectrum). The Now Playing host reads this to keep Vu.active true for the
+    // whole time the scene is shown, so the daemon's socket stays open and the
+    // bars actually move. Without it only the cassette was whitelisted and the
+    // spectrum scenes had to self-activate, which raced with the host binding.
+    readonly property bool wantsVu: loader.item !== null && (loader.item.spectrum !== undefined || loader.item.levelL !== undefined)
     Binding { when: loader.item !== null && loader.item.elapsed !== undefined; target: loader.item; property: "elapsed"; value: root.live ? Player.elapsed : 0 }
     // the track's length in seconds, 0 unknown (a stream): a longer track,
     // more tape on the cassette
@@ -176,6 +202,20 @@ Item {
     // the frequency bands of the same audio, for a scene that draws a
     // spectrum; empty when there are none (see Vu.spectrum)
     Binding { when: loader.item !== null && loader.item.spectrum !== undefined; target: loader.item; property: "spectrum"; value: root.live ? Vu.spectrum : [] }
+    // per-channel bands for scenes with genuine L/R bars (Vu.spectrumLeft/Right);
+    // empty when the daemon sends only the combined spectrum (mono source)
+    Binding { when: loader.item !== null && loader.item.spectrumLeft !== undefined; target: loader.item; property: "spectrumLeft"; value: root.live ? Vu.spectrumLeft : [] }
+    Binding { when: loader.item !== null && loader.item.spectrumRight !== undefined; target: loader.item; property: "spectrumRight"; value: root.live ? Vu.spectrumRight : [] }
+    // lo stile fisso delle nove scene Spettro: tutte caricano Espectro.qml, quindi
+    // passare da una all'altra non cambia `file` (nessun reload) -- questo binding
+    // sposta lo stile a runtime, Espectro.qml ridisegna su onFixedStyleChanged
+    Binding { when: loader.item !== null && loader.item.fixedStyle !== undefined; target: loader.item; property: "fixedStyle"
+              value: root.espectroStyle[root.kind] !== undefined ? root.espectroStyle[root.kind]
+                   : root.forceStyle >= 0 ? root.forceStyle : -1 }
+    // lo stile della scena Spettro 'espectro' segue Player.spectrumStyle (il tocco
+    // lo cambia via il segnale action gestito sotto); vuoto nelle anteprime
+    Binding { when: loader.item !== null && loader.item.styleId !== undefined; target: loader.item; property: "styleId"
+              value: (root.live && root.forceStyle < 0) ? Player.spectrumStyle : "" }
     Binding { when: root.display; target: loader.item; property: "trackIndex"; value: !root.live ? -1 : root.discCount ? root.discTrack : Player.index }
     Binding { when: root.display; target: loader.item; property: "trackTotal"; value: !root.live ? 0 : root.discCount ? root.discLen : Player.total }
     // The changer counts the tracks of the disc playing, not of the whole
@@ -397,6 +437,12 @@ Item {
                 if (Ui.app) Ui.app.changerAwaitPlay = true
             }
             else if (name === "seated") root.changerSeated()
+            // il tocco sulla scena Spettro cicla lo stile: salvalo sul device e
+            // rifletti subito in Player.spectrumStyle (ottimistico, come vuStyle)
+            else if (name === "spectrumStyle") {
+                Api.post(Api.apiBase + "/spectrum_style", { style: value }, function(ok, d) {}, 6000)
+                Player.spectrumStyle = value
+            }
         }
     }
 }

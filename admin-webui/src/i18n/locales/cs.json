@@ -26,6 +26,19 @@
     "rebootConfirm": "Restartovat Osmium nyní? Přehrávání se zastaví a zařízení bude znovu dostupné přibližně za minutu.",
     "shutdownConfirm": "Vypnout Osmium nyní? Přehrávání se zastaví a zařízení zůstane vypnuté, dokud je znovu nezapnete."
   },
+  "analytics": {
+    "title": "Rychlá volba ohledně statistik",
+    "intro": "Tato aktualizace přidává volitelné anonymní statistiky. Zvolte, zda je chcete zapnout — obě můžete kdykoli změnit v Nastavení.",
+    "osmiumTitle": "Statistiky používání Osmia",
+    "osmiumHelp": "Souhlas pomáhá projektu shromažďovat nezbytná anonymní data, aby bylo jasné, jak se vyvíjí: kolik zařízení je aktivních, na jaké verzi a na jakém druhu hardwaru. Odesílá se náhodné ID (nevázané na vás ani na váš hardware), verze a hrubý popis zařízení. Neukládají se žádné osobní údaje, žádná hudba ani IP adresa.",
+    "lyrionTitle": "Statistiky používání Lyrionu",
+    "lyrionHelp": "Odesílá anonymní hlášení komunitě Lyrion (stats.lms-community.org): verzi, operační systém, aktivní pluginy a počet skladeb a přehrávačů. Žádné osobní údaje, žádné názvy skladeb.",
+    "footer": "Obě můžete kdykoli vypnout v Nastavení.",
+    "saveBtn": "Uložit moji volbu",
+    "settingsTitle": "Anonymní statistiky",
+    "settingsOsmium": "Statistiky používání Osmia",
+    "settingsLyrion": "Statistiky používání Lyrionu"
+  },
   "auth": {
     "loginTitle": "Přihlášení",
     "loginSubtitle": "Rozhraní pro správu zařízení.",
@@ -296,6 +309,10 @@
         "label": "Animace",
         "desc": "CD, měnič CD, vinylová deska nebo kazeta místo VU metrů"
       },
+      "spectrum": {
+        "label": "Spektrum",
+        "desc": "Spektrální analyzátor místo VU metrů"
+      },
       "display": {
         "label": "Režim obrazovky",
         "desc": "Rozhraní na displeji nebo režim bez obrazovky"
@@ -319,6 +336,10 @@
       "account": {
         "label": "Účet webového rozhraní",
         "desc": "Uživatelské jméno a heslo"
+      },
+      "privacy": {
+        "label": "Anonymní statistiky",
+        "desc": "Statistiky používání Osmia a Lyrionu"
       },
       "backup": {
         "label": "Záloha a obnovení",
@@ -472,7 +493,16 @@
       "packagesMissing": "Seznam balíčků tohoto obrazu není k dispozici; vytváří se při sestavení obrazu.",
       "generated": "Seznam vytvořený při sestavení obrazu dne {date}. Licence každého balíčku pochází z jeho vlastního souboru s informacemi o autorských právech.",
       "filter": "Filtrovat podle názvu nebo licence",
-      "sourceOffer": "Komponenty pod licencemi GPL a LGPL jsou neupravené binární soubory z Debianu a LMS-Community. Jejich zdrojový kód je na deb.debian.org (ve výše uvedené verzi Debianu) a na GitHubu; úplný archiv zdrojových kódů odpovídající tomuto obrazu lze vyžádat na info@osmiumsound.it."
+      "sourceOffer": "Komponenty pod licencemi GPL a LGPL jsou neupravené binární soubory z Debianu a LMS-Community. Jejich zdrojový kód je na deb.debian.org (ve výše uvedené verzi Debianu) a na GitHubu; úplný archiv zdrojových kódů odpovídající tomuto obrazu lze vyžádat na info@osmiumsound.it.",
+      "contributorsTitle": "Přispěvatelé",
+      "contributorsIntro": "Lidé, kteří projektu přispěli kódem a/nebo podklady:",
+      "roles": {
+        "deTranslation": "Německý překlad",
+        "frTranslation": "Francouzský překlad",
+        "csTranslation": "Český překlad",
+        "vumeter": "VU metry",
+        "spectrum": "Analyzátor spektra"
+      }
     },
     "recommend": {
       "intro": "Alba, která by se vám mohla líbit, vybraná podle toho, co posloucháte. Doporučení se průběžně počítají přímo v tomto zařízení, nikdy během procházení knihovny, a zobrazují se v části Hudba → Doporučená.",
@@ -1099,6 +1129,11 @@
       "removeConfirm": "Opravdu odebrat animaci „{name}“ ze zařízení? Později si ji můžete znovu stáhnout.",
       "storeFailed": "Obchod s animacemi neodpovídá"
     },
+    "spettro": {
+      "help": "Vyberte vzhled: analyzátor se zobrazí, když jsou VU metry vypnuté.",
+      "saved": "Styl spektra uložen",
+      "failed": "Styl spektra se nepodařilo uložit"
+    },
     "display": {
       "currentLabel": "Aktuální",
       "panel": {
@@ -1257,6 +1292,9 @@
       "change": "Změnit přihlašovací údaje",
       "updated": "Heslo bylo změněno",
       "updateFailed": "Změna se nezdařila"
+    },
+    "privacy": {
+      "saved": "Volba uložena"
     },
     "backup": {
       "hint": "Uložte konfiguraci zařízení, předvolby Lyrion a playlisty, sítě Wi-Fi, sdílené složky i tento účet. Každá záloha je šifrována heslem pro zálohování.",

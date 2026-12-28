@@ -1239,14 +1239,27 @@ async def vu_client(reader, writer):
                 r = max(0, min(100, 55 + 42 * math.sin(t / 0.23 + 1.1) + random.uniform(-12, 12)))
             else:
                 l = r = 0
-            # 16 bands: a bump sweeping up and down the spectrum, on a tilt
-            c = 7.5 + 6.5 * math.sin(t / 0.9)
-            spec = [int(max(0, min(100, (l + r) / 2 * (0.25 + 0.75 * math.exp(-((i - c) / 2.5) ** 2))
-                                   * (1 - i / 40) + random.uniform(-6, 6))))
-                    for i in range(16)] if STATE["mode"] == "play" else None
+            # 16 bands: a bump sweeping up and down the spectrum, on a tilt.
+            # L and R get their own bump centre (and amplitude) so the L/R side
+            # meters and the ESPELHO (mirror) halves are visibly different, like
+            # a real stereo source; `spec` is their average (the mono spectrum).
+            def bump(level, c):
+                return [int(max(0, min(100, level * (0.25 + 0.75 * math.exp(-((i - c) / 2.5) ** 2))
+                                       * (1 - i / 40) + random.uniform(-6, 6))))
+                        for i in range(16)]
+            if STATE["mode"] == "play":
+                cl = 6.0 + 6.0 * math.sin(t / 0.9)
+                cr = 9.0 + 6.0 * math.sin(t / 0.9 + 2.0)
+                spec_l = bump(l, cl)
+                spec_r = bump(r, cr)
+                spec = [(a + b) // 2 for a, b in zip(spec_l, spec_r)]
+            else:
+                spec = spec_l = spec_r = None
             frame = {"levels_l": [round(l, 1)], "levels_r": [round(r, 1)]}
             if spec:
                 frame["spectrum"] = spec
+                frame["spectrum_l"] = spec_l
+                frame["spectrum_r"] = spec_r
             payload = json.dumps(frame).encode()
             n = len(payload)        # < 126: one length byte; else 126 + 16 bits
             writer.write(b"\x81" + (bytes([n]) if n < 126 else b"\x7e" + n.to_bytes(2, "big")) + payload)

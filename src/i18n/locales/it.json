@@ -4,6 +4,17 @@
     "flag": "🇮🇹",
     "locale": "it-IT"
   },
+  "analytics": {
+    "title": "Statistiche anonime",
+    "intro": "Aiuta a migliorare Osmium condividendo statistiche d'uso anonime.",
+    "osmiumTitle": "Statistiche Osmium",
+    "osmiumHelp": "Vuoi aiutare Osmium? Attivando questa opzione condividi statistiche d'uso anonime, così il progetto puo raccogliere i dati essenziali per capire come sta procedendo: un ID casuale non legato al tuo hardware, la versione che usi e una descrizione sommaria del dispositivo. Non vengono salvati dati personali, ne la musica, ne l'indirizzo IP. Puoi cambiare scelta quando vuoi nelle Impostazioni.",
+    "lyrionTitle": "Statistiche Lyrion",
+    "lyrionHelp": "Vuoi condividere anche le statistiche anonime di Lyrion (LMS)? Attiva la raccolta anonima d'uso di Lyrion. Puoi cambiare scelta quando vuoi nelle Impostazioni.",
+    "yes": "Si, aiuta il progetto",
+    "no": "No, grazie",
+    "settingsTitle": "Statistiche anonime"
+  },
   "common": {
     "back": "Indietro",
     "next": "Avanti",
@@ -448,6 +459,8 @@
       "vuHint": "Scegli un aspetto: i VU meter si accendono",
       "animTitle": "Animazioni",
       "animHint": "Scegline una: prende il posto dei VU meter",
+      "spectrumTitle": "Spettro",
+      "spectrumHint": "Scegli uno stile: parte l'analizzatore",
       "loadError": "L'elenco non è arrivato"
     },
     "view": {
@@ -697,6 +710,8 @@
       "playback": "Riproduzione",
       "vuMeters": "VU meter",
       "animations": "Animazioni",
+      "spettro": "Spettro",
+      "clock": "Orologio",
       "library": "Libreria",
       "dsp": "DSP / Equalizzatore",
       "multiroom": "Lyrion Music Server",
@@ -706,6 +721,7 @@
       "webRemote": "Companion Android",
       "webRemoteIos": "iPhone / iPad (LyrPlay)",
       "ssh": "Accesso SSH",
+      "privacy": "Statistiche anonime",
       "pointer": "Puntatore mouse",
       "uiResolution": "Risoluzione interfaccia",
       "uiScreens": "Più schermi",
@@ -768,6 +784,15 @@
       "cassette": "Musicassetta",
       "cdfront": "Lettore CD",
       "changer": "Caricatore CD",
+      "spectrum-neon": "Spettro · Neon",
+      "spectrum-fire": "Spettro · Fuoco",
+      "spectrum-mirror": "Spettro · Specchio",
+      "spectrum-rainbow": "Spettro · Arcobaleno",
+      "spectrum-silver": "Spettro · Argento",
+      "spectrum-stars": "Spettro · Stelle",
+      "spectrum-mountain": "Spettro · Montagna",
+      "spectrum-dots": "Spettro · Punti",
+      "spectrum-capsules": "Spettro · Capsule",
       "fireplace": "Caminetto",
       "seasonNotice": "Buon Natale! Fino al 6 gennaio la schermata In riproduzione può mostrare un caminetto con le fiamme che danzano con la musica.",
       "seasonOn": "Attiva",
@@ -778,6 +803,20 @@
       "storeEmpty": "Al momento non ci sono altre animazioni da scaricare.",
       "storeCheck": "Controlla di nuovo",
       "removeConfirm": "Rimuovere l'animazione «{name}» da questo apparecchio? Potrai scaricarla di nuovo in seguito."
+    },
+    "spettro": {
+      "help": "Al posto dei VU, la schermata Now Playing può mostrare un analizzatore di spettro che si muove con la musica. Scegli tra nove stili."
+    },
+    "clock": {
+      "help": "L'orologio a schermo intero che compare dopo un minuto di quiete, o quando lo alzi dalla schermata \"in riproduzione\". Scegli come appare.",
+      "option": {
+        "classic": "Classico",
+        "nixie": "Valvole Nixie"
+      },
+      "optionHelp": {
+        "classic": "Grandi cifre semplici",
+        "nixie": "Valvole Nixie luminose"
+      }
     },
     "uiMotion": {
       "help": "Quanto lo schermo si muove quando lo tocchi. Il movimento è breve e si ferma da solo, quindi non pesa quasi nulla sulla scheda video; abbassalo se preferisci l’interfaccia ferma.",
@@ -1223,7 +1262,16 @@
       "projectNote": "Il codice del progetto è rilasciato sotto GNU AGPL-3.0-only; licenze commerciali disponibili scrivendo a info@osmiumsound.it. Sorgenti: github.com/adri6412/osmium-sound",
       "lyrionNote": "Progetto indipendente, non affiliato a Osmium Sound. Installato dal server ufficiale della LMS-Community; sorgenti: github.com/LMS-Community/slimserver",
       "debianCount": "Pacchetti Debian in questa immagine: {n}. L'elenco completo con tutte le licenze è nell'amministrazione web, Impostazioni → Licenze e crediti.",
-      "debianMissing": "L'elenco dei pacchetti di questa immagine non è disponibile."
+      "debianMissing": "L'elenco dei pacchetti di questa immagine non è disponibile.",
+      "contributorsTitle": "Collaboratori",
+      "contributorsIntro": "Chi ha contribuito al progetto con codice e/o asset:",
+      "roles": {
+        "deTranslation": "Traduzione tedesca",
+        "frTranslation": "Traduzione francese",
+        "csTranslation": "Traduzione ceca",
+        "vumeter": "VU meter",
+        "spectrum": "Analizzatore di spettro"
+      }
     },
     "cdRip": {
       "ripNow": "Rippa il CD",

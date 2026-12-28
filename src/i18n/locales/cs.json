@@ -4,6 +4,17 @@
     "flag": "🇨🇿",
     "locale": "cs-CZ"
   },
+  "analytics": {
+    "title": "Anonymni statistiky",
+    "intro": "Pomozte vylepsit Osmium sdilenim anonymnich statistik pouzivani.",
+    "osmiumTitle": "Statistiky Osmium",
+    "osmiumHelp": "Pomoci vylepsit Osmium? Zapnutim teto moznosti budete sdilet anonymni statistiky pouzivani, aby projekt mohl shromazdit nezbytna data a pochopit, jak se vyviji: nahodne ID nesouvisejici s vasim hardwarem, verzi, kterou pouzivate, a hruby popis zarizeni. Neukladaji se zadne osobni udaje, hudba ani IP adresa. Volbu muzete kdykoli zmenit v Nastaveni.",
+    "lyrionTitle": "Statistiky Lyrion",
+    "lyrionHelp": "Sdilet take anonymni statistiky Lyrion (LMS)? Zapne anonymni sber pouzivani Lyrion. Volbu muzete kdykoli zmenit v Nastaveni.",
+    "yes": "Ano, pomoci projektu",
+    "no": "Ne, dekuji",
+    "settingsTitle": "Anonymni statistiky"
+  },
   "common": {
     "back": "Zpět",
     "next": "Další",
@@ -448,6 +459,8 @@
       "vuHint": "Vyberte vzhled a měřiče se spustí",
       "animTitle": "Animace",
       "animHint": "Vyberte animaci, která nahradí měřiče",
+      "spectrumTitle": "Spektrum",
+      "spectrumHint": "Vyberte styl: spustí se analyzátor",
       "loadError": "Seznam se nepodařilo načíst"
     },
     "view": {
@@ -697,6 +710,8 @@
       "playback": "Přehrávání",
       "vuMeters": "VU metry",
       "animations": "Animace",
+      "spettro": "Spektrum",
+      "clock": "Hodiny",
       "library": "Knihovna",
       "dsp": "DSP / ekvalizér",
       "multiroom": "Hudební server Lyrion",
@@ -706,6 +721,7 @@
       "webRemote": "Doprovodná aplikace pro Android",
       "webRemoteIos": "iPhone / iPad (LyrPlay)",
       "ssh": "Přístup SSH",
+      "privacy": "Anonymní statistiky",
       "pointer": "Kurzor myši",
       "uiResolution": "Rozlišení rozhraní",
       "uiScreens": "Více obrazovek",
@@ -768,6 +784,15 @@
       "cassette": "Kazeta",
       "cdfront": "CD přehrávač",
       "changer": "CD měnič",
+      "spectrum-neon": "Spektrum · Neon",
+      "spectrum-fire": "Spektrum · Oheň",
+      "spectrum-mirror": "Spektrum · Zrcadlo",
+      "spectrum-rainbow": "Spektrum · Duha",
+      "spectrum-silver": "Spektrum · Stříbro",
+      "spectrum-stars": "Spektrum · Hvězdy",
+      "spectrum-mountain": "Spektrum · Hory",
+      "spectrum-dots": "Spektrum · Tečky",
+      "spectrum-capsules": "Spektrum · Kapsle",
       "fireplace": "Krb",
       "seasonNotice": "Veselé Vánoce! Až do 6. ledna může obrazovka Právě hraje zobrazovat krb, jehož plameny tančí do hudby.",
       "seasonOn": "Zapnout",
@@ -778,6 +803,20 @@
       "storeEmpty": "Momentálně nejsou k dispozici žádné další animace ke stažení.",
       "storeCheck": "Zkontrolovat znovu",
       "removeConfirm": "Opravdu chcete z tohoto zařízení odebrat animaci „{name}“? Později si ji můžete znovu stáhnout."
+    },
+    "spettro": {
+      "help": "Místo VU měřidel může obrazovka Now Playing zobrazit spektrální analyzátor pohybující se s hudbou. Vyberte z devíti stylů."
+    },
+    "clock": {
+      "help": "Celoobrazovkové hodiny, které se objeví po minutě klidu nebo když je vyvoláte z obrazovky Právě hraje. Vyberte, jak vypadají.",
+      "option": {
+        "classic": "Klasické",
+        "nixie": "Nixie trubice"
+      },
+      "optionHelp": {
+        "classic": "Velké jednoduché číslice",
+        "nixie": "Zářící Nixie trubice"
+      }
     },
     "uiMotion": {
       "help": "Jak moc se obrazovka pohybuje při dotyku. Pohyb je krátký a sám se zastaví, takže grafický čip téměř nezatěžuje. Pokud dáváte přednost nehybnému rozhraní, můžete jej omezit.",
@@ -1223,7 +1262,16 @@
       "projectNote": "Vlastní kód projektu je zveřejněn pod licencí GNU AGPL-3.0-only; komerční licence jsou k dispozici na info@osmiumsound.it. Zdrojový kód: github.com/adri6412/osmium-sound",
       "lyrionNote": "Nezávislý projekt, který není spojen s Osmium Sound. Instalace pochází z oficiálního serveru LMS-Community; zdrojový kód: github.com/LMS-Community/slimserver",
       "debianCount": "Počet balíčků Debian v tomto obrazu: {n}. Úplný seznam včetně licencí najdete ve webové správě v Nastavení → Licence a kredity.",
-      "debianMissing": "Seznam balíčků tohoto obrazu není k dispozici."
+      "debianMissing": "Seznam balíčků tohoto obrazu není k dispozici.",
+      "contributorsTitle": "Přispěvatelé",
+      "contributorsIntro": "Lidé, kteří projektu přispěli kódem a/nebo podklady:",
+      "roles": {
+        "deTranslation": "Německý překlad",
+        "frTranslation": "Francouzský překlad",
+        "csTranslation": "Český překlad",
+        "vumeter": "VU metry",
+        "spectrum": "Analyzátor spektra"
+      }
     },
     "cdRip": {
       "ripNow": "Ripovat CD",

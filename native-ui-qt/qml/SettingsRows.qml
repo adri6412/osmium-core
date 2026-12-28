@@ -224,7 +224,10 @@ Column {
                 text: row.extra || ""; elide: Text.ElideRight
                 color: row.danger ? Theme.red300 : Theme.silverA(0.6); font.family: Theme.font; font.pixelSize: 12
             }
-            Tap { enabled: !!info.row.act; onClicked: root.ctl.activate(info.row, info.row.act) }
+            // `nav`: righe di sola lettura (crediti, note di terze parti) che
+            // devono comunque prendere il riflettore del telecomando, cosi' la
+            // pagina scorre. Senza un'azione, OK non fa nulla.
+            Tap { enabled: !!info.row.act || !!info.row.nav; onClicked: if (info.row.act) root.ctl.activate(info.row, info.row.act) }
         }
     }
     Component { id: cToggle
@@ -645,7 +648,10 @@ Column {
                     NpAnimation {
                         anchors.fill: parent
                         visible: !an.none
-                        kind: an.none ? "" : (an.row.arg || "")
+                        // row.kind overrides arg (the Spectrum cards all use the
+                        // 'espectro' scene, each forced to one style via styleIndex)
+                        kind: an.none ? "" : (an.row.kind || an.row.arg || "")
+                        forceStyle: an.row.styleIndex !== undefined ? an.row.styleIndex : -1
                         live: false
                         active: false
                         devScale: root.ctl ? root.ctl.devScale : 1

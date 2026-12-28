@@ -165,12 +165,15 @@ Item {
         { id: "playback", icon: "sliders", key: "settings.sections.playback" },
         { id: "vuMeters", icon: "audio-lines", key: "settings.sections.vuMeters" },
         { id: "animations", icon: "disc-3", key: "settings.sections.animations" },
+        { id: "spettro", icon: "audio-lines", key: "settings.sections.spettro" },
+        { id: "clock", icon: "clock", key: "settings.sections.clock" },
         { id: "uiMotion", icon: "move", key: "settings.sections.uiMotion" },
         { id: "library", icon: "library", key: "settings.sections.library" },
         { id: "multiroom", icon: "speaker", key: "settings.sections.multiroom" },
         { id: "alarm", icon: "alarm-clock", key: "settings.sections.alarm" },
         { id: "recommend", icon: "sparkles", key: "settings.sections.recommend" },
         { id: "network", icon: "wifi", key: "settings.sections.network" },
+        { id: "privacy", icon: "lock", key: "settings.sections.privacy" },
         { id: "webRemote", icon: "smartphone", key: "settings.sections.webRemote" },
         { id: "webRemoteIos", icon: "tablet", key: "settings.sections.webRemoteIos" },
         { id: "ssh", icon: "terminal", key: "settings.sections.ssh" },
@@ -199,9 +202,9 @@ Item {
     readonly property var groups: [
         { id: "music", icon: "library", secs: ["library", "sources", "cdRip", "playback", "multiroom", "alarm", "recommend"] },
         { id: "sound", icon: "volume-2", secs: ["audio", "audioAdvanced", "zones", "btSpeakers", "extPlayers", "roon"] },
-        { id: "look", icon: "monitor", secs: ["language", "uiMotion", "vuMeters", "animations", "uiResolution", "uiScreens", "uiRefresh", "displayMode", "pointer"] },
+        { id: "look", icon: "monitor", secs: ["language", "uiMotion", "vuMeters", "animations", "spettro", "clock", "uiResolution", "uiScreens", "uiRefresh", "displayMode", "pointer"] },
         { id: "control", icon: "remote", secs: ["remote", "webRemote", "webRemoteIos"] },
-        { id: "network", icon: "wifi", secs: ["network", "ssh"] },
+        { id: "network", icon: "wifi", secs: ["network", "ssh", "privacy"] },
         { id: "system", icon: "info", secs: ["timezone", "systemInfo", "updates", "systemControls", "systemTweaks", "thirdPartyNotices"] }]
     function groupOf(id) {
         for (var i = 0; i < groups.length; i++) if (groups[i].secs.indexOf(id) >= 0) return groups[i].id
@@ -264,6 +267,8 @@ Item {
         property var btFound: []
         property var vuStyles: []                                   // [{id, name:{en,it}}]; the choice is Player.vuStyle
         property string npAnimation: "none"                         // Now Playing animation with the VU meters off
+        property string clockStyle: "classic"                       // the full-screen clock look: "classic" or "nixie"
+        property var spectrumStyles: []                             // [{id, name:{en,it}}] for the spectrum analyser; the choice is Player.spectrumStyle
         // VU meter store (api_server /vu_store): the full list only while the
         // section is open, the count of news for the dot on its row always
         property var vuStore: ({ skins: [], checking: false, busy: false, error: null, loaded: false })
@@ -290,6 +295,19 @@ Item {
         // governors_available / smt_available gate the controls; needs_reboot is
         // true while the chosen CPU-security (mitigations) change awaits a reboot.
         property var tweaks: ({ loaded: false, conf: {}, governors_available: [], smt_available: false, needs_reboot: false })
+        // Anonymous statistics (api /analytics/consent): the two consent
+        // switches, so the choice made at the OTA popup can be changed here.
+        property var analytics: ({ loaded: false, osmium: false, lyrion: false })
+        function loadAnalytics() {
+            Api.get(api("/analytics/consent"), function(ok, d) {
+                if (ok && d) analytics = { loaded: true, osmium: !!d.osmium, lyrion: !!d.lyrion }
+                else analytics = Object.assign({}, analytics, { loaded: true })
+                root.rebuild()
+            }, 8000)
+        }
+        function setAnalytics(body) {
+            Api.post(api("/analytics/consent"), body, function(ok, d) { loadAnalytics() }, 12000)
+        }
         // Recommended (api /recommend_settings + /recommendations): the switch,
         // when the job runs, where it looks; `st` is how the last run went.
         property var rec: ({ loaded: false, available: false, st: {}, blocked: [] })
@@ -509,6 +527,8 @@ Item {
             get(api("/vu_meter"), function(d) { vuMeter = d.enabled !== false })
             get(api("/vu_style"), function(d) { vuStyles = d.styles || [] })
             get(api("/nowplaying_animation"), function(d) { npAnimation = str(d, "animation", "none"); storeAnims = d.store || []; seasonalAnims = d.seasonal || [] })
+            get(api("/clock_style"), function(d) { clockStyle = str(d, "style", "classic") })
+            get(api("/spectrum_style"), function(d) { spectrumStyles = d.styles || []; if (d.style) Player.spectrumStyle = d.style })
             get(api("/anim_store?summary=1"), function(d) { animStoreNew = Number(d.new || 0) + Number(d.updates || 0) })
             get(api("/vu_store?summary=1"), function(d) { vuStoreNew = Number(d.new || 0) + Number(d.updates || 0) })
             get(api("/player_enabled"), function(d) { playerEnabled = d.enabled !== false })
@@ -936,6 +956,7 @@ Item {
         if (id === "extPlayers") { extBusy = true; extBand = -1; cfg.loadExt() }
         if (id === "remote") { remoteBusy = true; cfg.loadRemotes() }
         if (id === "recommend") { recKeyEdit = ""; cfg.loadRecStatus() }
+        if (id === "privacy") cfg.loadAnalytics()
         if (id === "vuMeters") cfg.loadStore(true)
         if (id === "animations") cfg.loadAnimStore(true)
         if (id === "thirdPartyNotices" && !thirdParty) { try { thirdParty = JSON.parse(Sys.readFile(I18n.dir + "/third_party.json")) } catch (e) { thirdParty = null } }
@@ -1194,6 +1215,8 @@ Item {
             case "playback": secPlayback(); break
             case "vuMeters": secVuMeters(); break
             case "animations": secAnimations(); break
+            case "spettro": secSpettro(); break
+            case "clock": secClock(); break
             case "uiMotion": secUiMotion(); break
             case "library": secLibrary(); break
             case "multiroom": secMultiroom(); break
@@ -1203,6 +1226,7 @@ Item {
             case "alarm": secAlarm(); break
             case "recommend": secRecommend(); break
             case "network": secNetwork(); break
+            case "privacy": secPrivacy(); break
             case "webRemote": secWebremote(); break
             case "webRemoteIos": secWebremoteIos(); break
             case "ssh": secSsh(); break
@@ -1919,6 +1943,7 @@ Item {
             action(Tr.t("settings.animations.turnOffVu"), "anim_vu_off", "accent")
         } else {
             // the built-in scenes, the seasonal ones on offer, then the store ones
+            // (the spectrum analyser has its own section — see secSpettro)
             var kinds = ["none", "cd", "cdfront", "changer", "vinyl", "cassette"].map(function(k) {
                 return { id: k, label: Tr.t("settings.animations." + k) }
             })
@@ -1950,6 +1975,46 @@ Item {
             var r = option(Tr.t("settings.uiMotion.option." + OPT[i]), Tr.t("settings.uiMotion.optionHelp." + OPT[i]),
                            OPT[i], Theme.motionLevel === OPT[i], "ui_motion")
             r.style = "border"; r.hh = 62
+        }
+    }
+    // The full-screen clock look (the screensaver): the classic digits or the
+    // Nixie-tube clock. Not a Now Playing animation — just a different face for
+    // the built-in clock. Takes effect the next time the clock comes up.
+    function secClock() {
+        help("settings.clock.help")
+        var OPT = ["classic", "nixie"]
+        for (var i = 0; i < OPT.length; i++) {
+            var r = option(Tr.t("settings.clock.option." + OPT[i]), Tr.t("settings.clock.optionHelp." + OPT[i]),
+                           OPT[i], cfg.clockStyle === OPT[i], "clock_style")
+            r.style = "border"; r.hh = 62
+        }
+    }
+    // The spectrum analyser: a dedicated Now Playing scene (animation id
+    // "espectro") with nine looks to pick from. Like the other Now Playing
+    // scenes it needs the VU meters off; each card previews its own style.
+    function secSpettro() {
+        help("settings.spettro.help")
+        var lang = I18n.lang
+        if (cfg.vuMeter) {
+            note(Tr.t("settings.animations.vuOn"), "dark")
+            action(Tr.t("settings.animations.turnOffVu"), "anim_vu_off", "accent")
+            return
+        }
+        var styles = cfg.spectrumStyles || []
+        for (var i = 0; i < styles.length; i += 2) {
+            var cards = []
+            for (var j = i; j < i + 2; j++) {
+                if (j < styles.length) {
+                    var st = styles[j], nm = st.name || {}
+                    cards.push({ type: "animcard", label: String(nm[lang] || nm.en || st.id),
+                                 kind: "espectro", styleIndex: j, arg: st.id,
+                                 sel: !cfg.vuMeter && Player.npAnimation === "espectro" && Player.spectrumStyle === st.id,
+                                 act: "sp_style" })
+                } else {
+                    cards.push({ type: "help", label: "" })
+                }
+            }
+            grid(cards)
         }
     }
     // More animations to download: a card per scene of the store
@@ -2663,6 +2728,16 @@ Item {
             cfg.load()
         }, 12000)
     }
+    // ─── anonymous statistics ──────────────────────────────────────────────
+    function secPrivacy() {
+        help("analytics.intro")
+        if (!cfg.analytics.loaded) { helpText(Tr.t("common.loading"), 13); return }
+        var a = cfg.analytics
+        toggle(Tr.t("analytics.osmiumTitle"), "", a.osmium, "an_osm")
+        help("analytics.osmiumHelp", 12)
+        toggle(Tr.t("analytics.lyrionTitle"), "", a.lyrion, "an_lms")
+        help("analytics.lyrionHelp", 12)
+    }
     // ─── network check ─────────────────────────────────────────────────────
     function netCheckEntry(prominent) {
         var b = action(Tr.t("settings.netCheck.open"), "netcheck_open", prominent ? "accent" : "dark"); b.icon = "network"; b.hh = 48
@@ -2770,10 +2845,21 @@ Item {
         // This project and Lyrion first, from the API when it has answered:
         // the name Lyrion is never left out of this page
         var c = credits || {}, p = c.project || {}, ly = c.lyrion || {}
-        var pr = info("Osmium Sound " + String(p.version || cfg.version || ""), String(p.license || "AGPL-3.0-only")); pr.mono = true; pr.hh = 64; pr.tone = "tp"
+        var pr = info("Osmium Sound " + String(p.version || cfg.version || ""), String(p.license || "AGPL-3.0-only")); pr.mono = true; pr.hh = 64; pr.tone = "tp"; pr.nav = true
         pr.extra = Tr.t("settings.thirdPartyNotices.projectNote")
-        var lr = info(String(ly.name || "Lyrion Music Server"), String(ly.license || "GPL-2.0+")); lr.mono = true; lr.hh = 64; lr.tone = "tp"
+        var lr = info(String(ly.name || "Lyrion Music Server"), String(ly.license || "GPL-2.0+")); lr.mono = true; lr.hh = 64; lr.tone = "tp"; lr.nav = true
         lr.extra = (ly.version ? String(ly.version) + " — " : "") + Tr.t("settings.thirdPartyNotices.lyrionNote")
+        // chi ha contribuito al progetto con codice e/o asset (dalla API /credits)
+        var contrib = c.contributors || []
+        if (contrib.length) {
+            var ch = labelText(Tr.t("settings.thirdPartyNotices.contributorsTitle"), 12); ch.dim = true
+            helpText(Tr.t("settings.thirdPartyNotices.contributorsIntro"), 12)
+            for (var ci = 0; ci < contrib.length; ci++) {
+                var co = contrib[ci]
+                var cr = info(String(co.name || ""), Tr.t("settings.thirdPartyNotices.roles." + String(co.work || "")))
+                cr.mono = true; cr.hh = 44; cr.tone = "tp"; cr.nav = true
+            }
+        }
         if (c.packages_available) helpText(Tr.tf("settings.thirdPartyNotices.debianCount", "n", String((c.packages || []).length)), 12)
         else if (credits) helpText(Tr.t("settings.thirdPartyNotices.debianMissing"), 12)
         for (var i = 0; i < thirdParty.length; i++) {
@@ -2781,7 +2867,7 @@ Item {
             var h = labelText(String(s.section || ""), 12); h.dim = true
             for (var j = 0; j < (s.entries || []).length; j++) {
                 var e = s.entries[j]
-                var r = info(String(e.name || ""), String(e.license || "")); r.mono = true; r.hh = 64; r.tone = "tp"   // nome bianco, licenza silver/80
+                var r = info(String(e.name || ""), String(e.license || "")); r.mono = true; r.hh = 64; r.tone = "tp"; r.nav = true   // nome bianco, licenza silver/80
                 var ver = String(e.version || ""), no = String(e.notes || "")
                 r.extra = ver && no ? ver + " — " + no : no || ver
                 if (!r.extra) r.hh = 44
@@ -2886,6 +2972,8 @@ Item {
         case "tw_gov": if ((cfg.tweaks.conf || {}).cpu_governor !== arg) twSet({ cpu_governor: arg }); break
         case "tw_mit": if ((cfg.tweaks.conf || {}).cpu_mitigations !== arg) twSet({ cpu_mitigations: arg }); break
         case "tw_smt": twSet({ hyperthreading: row.on ? "off" : "on" }); break
+        case "an_osm": cfg.setAnalytics({ osmium: !row.on, asked: true }); break
+        case "an_lms": cfg.setAnalytics({ lyrion: !row.on, asked: true }); break
         case "uires":
             if (cfg.uiResolution === arg) return
             pendAct = "uires"; pendArg = arg; break
@@ -3039,12 +3127,21 @@ Item {
         case "open_animations": openSection("animations"); return
         case "open_audio_advanced": openSection("audioAdvanced"); backTo = "audio"; return
         case "ui_motion": Sys.setConf("ui-motion", arg); Theme.motionLevel = arg; break
+        case "clock_style": post(A("/clock_style"), { style: arg }); Sys.setConf("clock-style", arg); cfg.clockStyle = arg; break
         case "anim_vu_off": post(A("/vu_meter"), { enable: false }); cfg.vuMeter = false; Player.vuEnabled = false; break
         case "np_anim":
             post(A("/nowplaying_animation"), { animation: arg }); cfg.npAnimation = arg; Player.npAnimation = arg
             // a freshly chosen animation is what Now Playing shows next, even
             // if the lyrics were the last view picked there
             if (arg !== "none" && Ui.app && !Ui.app.viewVu) { Ui.app.viewVu = true; Sys.setConf("nowplaying-view", "vu") }
+            break
+        case "sp_style":
+            // the spectrum analyser is the "espectro" animation with a device-wide
+            // style; choosing a style also selects the scene and turns the VU off
+            post(A("/nowplaying_animation"), { animation: "espectro" }); cfg.npAnimation = "espectro"; Player.npAnimation = "espectro"
+            Api.post(A("/spectrum_style"), { style: arg }, function(ok, d) { if (d && d.success === false) say(String(d.message || ""), true) }, 6000)
+            Player.spectrumStyle = arg
+            if (Ui.app && !Ui.app.viewVu) { Ui.app.viewVu = true; Sys.setConf("nowplaying-view", "vu") }
             break
         case "vu_install":
             if (row.state === "downloading" || row.state === "installing" || row.state === "unsupported") return

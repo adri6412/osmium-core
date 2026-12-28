@@ -290,6 +290,29 @@ class VisSegmentTestCase(unittest.TestCase):
             buffer[i] = -buffer[i]
         self.assertAlmostEqual(self.spectrum(buffer, idx)[band], both[band], delta=1)
 
+    def test_spectrum_per_channel_splits_left_and_right(self):
+        # A tone only on the left: the left spectrum carries it, the right is
+        # silent in that band, while the combined (mono) spectrum still shows it.
+        band = self._band_of(1000)
+        mono = self.spectrum(*self._sine(1000, 44100, right=False))
+        self.assertGreater(mono[band], 0)
+        left, right = self.viz.last_spectrum_l, self.viz.last_spectrum_r
+        self.assertEqual(len(left), 16)
+        self.assertEqual(len(right), 16)
+        self.assertGreater(left[band], 20)
+        self.assertEqual(right[band], 0)
+        # A stereo tone (both channels) gives matching per-channel spectra.
+        self.spectrum(*self._sine(1000, 44100))
+        self.assertEqual(self.viz.last_spectrum_l[band], self.viz.last_spectrum_r[band])
+
+    def test_spectrum_per_channel_cleared_with_the_spectrum(self):
+        self.spectrum(*self._sine(1000, 44100))
+        self.assertIsNotNone(self.viz.last_spectrum_l)
+        self.assertEqual(self.spectrum([0] * VIS_BUF_SIZE, 6000), [0] * 16)
+        # silence still yields a (zero) spectrum, so the per-channel ones follow
+        self.assertEqual(self.viz.last_spectrum_l, [0] * 16)
+        self.assertEqual(self.viz.last_spectrum_r, [0] * 16)
+
     def test_spectrum_of_silence_is_zero(self):
         self.assertEqual(self.spectrum([0] * VIS_BUF_SIZE, 6000), [0] * 16)
 
@@ -382,6 +405,13 @@ class FrameTest(unittest.TestCase):
         full = json.loads(vu.frame_json(levels, True, list(range(16))))
         self.assertEqual(full["spectrum"], list(range(16)))
         self.assertEqual(full["levels_l"], [1] * 16)
+        # spectrum alone (no per-channel) leaves spectrum_l/_r out
+        self.assertNotIn("spectrum_l", full)
+        # per-channel spectra carried only when both are present
+        lr = json.loads(vu.frame_json(levels, True, list(range(16)),
+                                      [2] * 16, [3] * 16))
+        self.assertEqual(lr["spectrum_l"], [2] * 16)
+        self.assertEqual(lr["spectrum_r"], [3] * 16)
 
     def test_spectrum_is_delayed_with_its_levels(self):
         tmp = tempfile.mkdtemp(prefix='vudelay-')

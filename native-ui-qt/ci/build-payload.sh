@@ -60,6 +60,11 @@ for scene in cd cdfront vinyl cassette fireplace lcd vfd; do
   png=$(find "$QT/assets/anim/$scene" -maxdepth 1 -type f -name '*.png' -size +0 -print -quit 2>/dev/null || true)
   test -n "$png" || { echo "::error::Now Playing animation \"$scene\" artwork missing"; exit 1; }
 done
+# the full-screen clock looks that are not Now Playing animations: the Nixie
+# tube clock (qml/ClockNixie.qml), an alternative to the classic screensaver
+# clock, chosen in Settings → Clock. One folder of PNGs per style.
+cp -r native-ui-qt/assets/clock "$QT/assets/"
+test -s "$QT/assets/clock/nixie/base.png" || { echo "::error::Nixie clock artwork missing"; exit 1; }
 # the key maps of the remotes the appliance knows out of the box (Fire TV,
 # G20S PRO, Xiaomi), shown once after pairing (qml/RemoteIntro.qml)
 cp -r native-ui-qt/assets/remotes "$QT/assets/"

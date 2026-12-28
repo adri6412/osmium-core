@@ -18,16 +18,22 @@ Item {
     property bool blocked: false
     readonly property string scene: "fireplace"
     property int pending: 0                  // the season waiting for the screen
+    // Shown (or found already in use) once in this run: a belt-and-braces guard
+    // on top of the season-notice-seen file. If that file cannot be written or
+    // kept (a read-only or non-persistent config dir on some units), the hourly
+    // check would otherwise re-raise the dialog every hour — this stops it.
+    property bool announced: false
 
     function api(p) { return Api.apiBase + p }
-    function seen(season) { Sys.setConf("season-notice-seen", String(season)) }
+    function seen(season) { announced = true; Sys.setConf("season-notice-seen", String(season)) }
 
     function check() {
-        if (pending) return
+        if (pending || announced) return
         Api.get(api("/nowplaying_animation"), function(ok, d) {
             if (!ok || !d || !d.season || !d.season.announce) return
             var season = d.season.season | 0
-            if (!season || Sys.conf("season-notice-seen", "") === String(season)) return
+            if (!season) return
+            if (Sys.conf("season-notice-seen", "") === String(season)) { root.announced = true; return }
             var on = false, se = d.seasonal || []
             for (var i = 0; i < se.length; i++) if (se[i].id === root.scene) on = true
             if (!on) return

@@ -26,6 +26,19 @@
     "rebootConfirm": "Restart Osmium now? Playback stops and the device will be back in about a minute.",
     "shutdownConfirm": "Shut down Osmium now? Playback stops and the device turns off until you power it on again."
   },
+  "analytics": {
+    "title": "A quick choice about statistics",
+    "intro": "This update adds optional, anonymous statistics. Please choose whether to turn them on — you can change both at any time from Settings.",
+    "osmiumTitle": "Osmium usage statistics",
+    "osmiumHelp": "Saying yes helps the project collect essential anonymous data to understand how it is progressing: how many devices are active, on which version and on which kind of hardware. It sends a random ID (not tied to you or to your hardware), the version and a coarse description of the device. No personal data, no music, no IP address is stored.",
+    "lyrionTitle": "Lyrion usage statistics",
+    "lyrionHelp": "Sends an anonymous report to the Lyrion community (stats.lms-community.org): version, operating system, active plugins and how many tracks and players you have. No personal data, no track titles.",
+    "footer": "You can turn either of these off at any time from Settings.",
+    "saveBtn": "Save my choice",
+    "settingsTitle": "Anonymous statistics",
+    "settingsOsmium": "Osmium usage statistics",
+    "settingsLyrion": "Lyrion usage statistics"
+  },
   "auth": {
     "loginTitle": "Sign in",
     "loginSubtitle": "Device administration interface.",
@@ -296,6 +309,10 @@
         "label": "Animations",
         "desc": "A CD, a CD changer, a vinyl record or a cassette instead of the VU meters"
       },
+      "spectrum": {
+        "label": "Spectrum",
+        "desc": "A spectrum analyser instead of the VU meters"
+      },
       "display": {
         "label": "Display mode",
         "desc": "On-screen interface or headless"
@@ -319,6 +336,10 @@
       "account": {
         "label": "Web interface account",
         "desc": "Username and password"
+      },
+      "privacy": {
+        "label": "Anonymous statistics",
+        "desc": "Osmium and Lyrion usage statistics"
       },
       "backup": {
         "label": "Backup & restore",
@@ -472,7 +493,16 @@
       "packagesMissing": "The package list of this image is not available: it is written when the image is built.",
       "generated": "List written when the image was built, on {date}. Each license comes from the package's own copyright file.",
       "filter": "Filter by name or license",
-      "sourceOffer": "The GPL and LGPL components are unmodified binaries from Debian and from the LMS-Community. Their source code is at deb.debian.org (the suite named above) and on GitHub; a complete source archive matching this image can be requested from info@osmiumsound.it."
+      "sourceOffer": "The GPL and LGPL components are unmodified binaries from Debian and from the LMS-Community. Their source code is at deb.debian.org (the suite named above) and on GitHub; a complete source archive matching this image can be requested from info@osmiumsound.it.",
+      "contributorsTitle": "Contributors",
+      "contributorsIntro": "People who contributed code and/or assets to the project:",
+      "roles": {
+        "deTranslation": "German translation",
+        "frTranslation": "French translation",
+        "csTranslation": "Czech translation",
+        "vumeter": "VU meters",
+        "spectrum": "Spectrum analyser"
+      }
     },
     "recommend": {
       "intro": "Albums you may like, chosen from what you listen to. They are worked out on this device from time to time, never while you browse, and shown under Music → Recommended.",
@@ -1099,6 +1129,11 @@
       "removeConfirm": "Remove the animation “{name}” from the device? You can download it again later.",
       "storeFailed": "The animation store did not answer"
     },
+    "spettro": {
+      "help": "Pick a look: the analyser comes on when the VU meters are off.",
+      "saved": "Spectrum style saved",
+      "failed": "Could not save the spectrum style"
+    },
     "display": {
       "currentLabel": "Current",
       "panel": {
@@ -1257,6 +1292,9 @@
       "change": "Change credentials",
       "updated": "Password updated",
       "updateFailed": "Could not update"
+    },
+    "privacy": {
+      "saved": "Choice saved"
     },
     "backup": {
       "hint": "Save the device's configuration, Lyrion preferences and playlists, Wi-Fi networks, shares and this account. Every backup is encrypted with the backup password.",

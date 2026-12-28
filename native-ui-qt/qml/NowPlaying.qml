@@ -17,6 +17,15 @@ Item {
     // (Settings → Animations); it is not tied to our own DAC, so no isOwn
     readonly property bool animChosen: Player.npAnimation !== "" && Player.npAnimation !== "none"   // built in or from the store
     readonly property bool effAnim: viewVu && !Player.vuEnabled && animChosen
+    // lo spettro ('espectro') è un'animazione per il disegno (animChosen/effAnim
+    // sopra lo mostrano) ma ha il suo pulsante: per l'evidenziazione dei due
+    // pulsanti lo spettro conta a parte, non fra le Animazioni
+    // lo spettro è l'animazione "espectro"; gli id per-stile "spectrum-*" sono
+    // ritirati ma una scelta vecchia può ancora averli (rendono comunque lo
+    // spettro), quindi contano anche quelli
+    readonly property bool spectrumChosen: Player.npAnimation === "espectro"
+                                         || (Player.npAnimation || "").indexOf("spectrum-") === 0
+    readonly property bool animOnly: animChosen && !spectrumChosen
     property bool shown: false                         // a video (VU attivi solo qui)
     // the box shows the lyrics: chosen, or nothing else to show there
     readonly property bool lyricsView: !effVu && !effAnim
@@ -87,9 +96,46 @@ Item {
     }
     // il prossimo skin dei VU / la prossima animazione, senza aprire la scelta
     function cycleLook(kind) { chooser.cycle(kind) }
+    // cosa è selezionato ora: "vu" se i VU sono accesi, "spectrum" se l'animazione
+    // è lo spettro, "anim" per un'altra animazione, "" se niente è selezionato
+    readonly property string currentLook: Player.vuEnabled ? "vu"
+                                         : spectrumChosen ? "spectrum"
+                                         : animChosen ? "anim" : ""
+    // il tasto "next" contestuale: scorre ciò che è selezionato — i VU se sei sui
+    // VU, le animazioni se sei sulle animazioni, gli stili dello spettro se sei
+    // sullo spettro (i VU solo sul nostro DAC, come la scelta dei VU)
+    function cycleCurrent() {
+        var k = root.currentLook
+        if (k === "" || (k === "vu" && !Player.isOwn)) return
+        chooser.cycle(k)
+    }
     // CD changer DISC +/- when the changer is not the on-screen animation:
     // a plain jump to the next/previous album in the queue (NpAnimation.changeDisc)
     function changeDisc(dir) { npAnim.changeDisc(dir) }
+
+    // L'orologio a schermo intero (salvaschermo / tasto ora): la freccetta sul
+    // pill apre la scelta dello stile. La scelta si salva in /etc/hifi-player/
+    // clock-style (api_server /clock_style + Sys.setConf, come le Impostazioni),
+    // cosi' il salvaschermo la rilegge da solo al prossimo avvio.
+    readonly property var clockStyles: ["classic", "nixie"]
+    property string clockStyle: Sys.conf("clock-style", "classic")
+    function openClockMenu(anchor) {
+        clockStyle = Sys.conf("clock-style", "classic")
+        var items = []
+        for (var i = 0; i < clockStyles.length; i++) {
+            var s = clockStyles[i]
+            items.push({ icon: clockStyle === s ? "check" : "clock",
+                         label: Tr.t("settings.clock.option." + s),
+                         cb: (function(v) { return function() { root.setClockStyle(v) } })(s) })
+        }
+        var p = anchor.mapToItem(root, anchor.width / 2, 0)
+        clockMenu.open(items, p.x, p.y)
+    }
+    function setClockStyle(s) {
+        root.clockStyle = s
+        Sys.setConf("clock-style", s)
+        Api.post(Api.apiBase + "/clock_style", { style: s }, function(ok, d) {}, 8000)
+    }
 
     // Con i VU in movimento la scena si ridisegna ~30 volte al secondo: tutto
     // cio' che non si muove sta in uno strato cotto una volta (layer), cosi'
@@ -183,22 +229,33 @@ Item {
     // plate sit on the same axis). The lit one says what plays on screen.
     Row {
         // bar panel: the album is on the right, under the buttons, so the clock goes next to the left ones
-        x: Theme.bar ? root.pad + 46 + 38 + 14 : root.leftX + (root.leftW - width) / 2
+        // tieni il blocco sotto la copertina, ma mai sotto i bottoni comprimi/schermo-intero in alto a sinistra
+        x: Theme.bar ? root.pad + 46 + 38 + 28 : Math.max(root.pad + 46 + 38 + 16, root.leftX + (root.leftW - width) / 2)
         y: 31 - 18
         spacing: 10
-        Rectangle {                               // l'orologio: tocco = salvaschermo
+        Rectangle {                               // l'orologio: tocco = salvaschermo, freccetta = scelta stile
             id: clockPill
-            width: clockText.implicitWidth + 32; height: 36
+            width: clockRow.width + 24; height: 36
             radius: 18
             color: clockTap.mix(Theme.wa(0.10), Theme.wa(0.25))
-            Text {
-                id: clockText
-                anchors.centerIn: parent
-                text: Qt.formatTime(new Date(), "HH:mm")
-                color: Theme.white; font.family: Theme.font; font.pixelSize: 20; font.letterSpacing: 0.5; font.weight: Font.Medium
-                Timer { interval: 5000; running: root.shown; repeat: true; triggeredOnStart: true; onTriggered: clockText.text = Qt.formatTime(new Date(), "HH:mm") }
+            Tap { id: clockTap; onClicked: root.startScreensaver() }   // tutta la pillola avvia il salvaschermo
+            Row {
+                id: clockRow
+                anchors.centerIn: parent; spacing: 6
+                Text {
+                    id: clockText
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Qt.formatTime(new Date(), "HH:mm")
+                    color: Theme.white; font.family: Theme.font; font.pixelSize: 20; font.letterSpacing: 0.5; font.weight: Font.Medium
+                    Timer { interval: 5000; running: root.shown; repeat: true; triggeredOnStart: true; onTriggered: clockText.text = Qt.formatTime(new Date(), "HH:mm") }
+                }
+                Item {                            // freccetta: apre la scelta dell'orologio a schermo intero
+                    id: clockCaret
+                    width: 20; height: 36; anchors.verticalCenter: parent.verticalCenter
+                    Icon { anchors.centerIn: parent; name: "chevron-down"; size: 15; color: Theme.silver }
+                    Tap { navRadius: 8; onClicked: root.openClockMenu(clockCaret) }
+                }
             }
-            Tap { id: clockTap; onClicked: root.startScreensaver() }
         }
         Row {
             spacing: 8
@@ -214,10 +271,27 @@ Item {
             RoundButton {                         // the animations
                 width: 36; height: 36
                 icon: "disc-3"; iconSize: 18
-                bg: !Player.vuEnabled && root.animChosen ? Theme.goldA(0.3) : Theme.wa(0.10)
-                bgPress: !Player.vuEnabled && root.animChosen ? Theme.goldA(0.3) : Theme.wa(0.20)
-                fg: !Player.vuEnabled && root.animChosen ? Theme.gold : Theme.white
+                bg: !Player.vuEnabled && root.animOnly ? Theme.goldA(0.3) : Theme.wa(0.10)
+                bgPress: !Player.vuEnabled && root.animOnly ? Theme.goldA(0.3) : Theme.wa(0.20)
+                fg: !Player.vuEnabled && root.animOnly ? Theme.gold : Theme.white
                 onClicked: chooser.open("anim")
+            }
+            RoundButton {                         // the spectrum analyser (its nine styles)
+                width: 36; height: 36
+                icon: "audio-lines"; iconSize: 18
+                bg: !Player.vuEnabled && root.spectrumChosen ? Theme.goldA(0.3) : Theme.wa(0.10)
+                bgPress: !Player.vuEnabled && root.spectrumChosen ? Theme.goldA(0.3) : Theme.wa(0.20)
+                fg: !Player.vuEnabled && root.spectrumChosen ? Theme.gold : Theme.white
+                onClicked: chooser.open("spectrum")
+            }
+            RoundButton {                         // i testi (karaoke) <-> VU / animazione; nascosto se nessuno dei due è disponibile
+                width: 36; height: 36
+                visible: (Player.vuEnabled && Player.isOwn) || (!Player.vuEnabled && root.animChosen)
+                icon: root.viewVu ? "mic-2" : (Player.vuEnabled ? "vu-meter" : "disc-3"); iconSize: 18
+                bg: !root.viewVu ? Theme.goldA(0.3) : Theme.wa(0.10)
+                bgPress: !root.viewVu ? Theme.goldA(0.3) : Theme.wa(0.20)
+                fg: !root.viewVu ? Theme.gold : Theme.white
+                onClicked: root.toggleView()
             }
         }
     }
@@ -228,17 +302,11 @@ Item {
         color: Player.isOwn ? Theme.silverA(0.7) : Theme.gold; font.family: Theme.font; font.pixelSize: 10; font.letterSpacing: 2.5
     }
     RoundButton {                                 // player da pilotare (#99)
-        x: root.width - root.pad - 34 * 5 - 32; y: 14; width: 34; height: 34; icon: "speaker"; iconSize: 18
+        x: root.width - root.pad - 34 * 4 - 24; y: 14; width: 34; height: 34; icon: "speaker"; iconSize: 18
         bg: Player.isOwn ? Theme.wa(0.10) : Theme.goldA(0.3)
         bgPress: Player.isOwn ? Theme.wa(0.20) : Theme.goldA(0.3)
         fg: Player.isOwn ? Theme.white : Theme.gold
         onClicked: root.openPlayerPicker()
-    }
-    RoundButton {                                 // VU or animation <-> lyrics (hidden when neither is available)
-        x: root.width - root.pad - 34 * 4 - 24; y: 14; width: 34; height: 34
-        visible: (Player.vuEnabled && Player.isOwn) || (!Player.vuEnabled && root.animChosen)
-        icon: root.viewVu ? "mic-2" : (Player.vuEnabled ? "vu-meter" : "disc-3"); iconSize: 18
-        onClicked: root.toggleView()
     }
     RoundButton { x: root.width - root.pad - 34 * 3 - 16; y: 14; width: 34; height: 34; icon: "list-music"; iconSize: 18; visible: Player.source !== "roon"; onClicked: root.openQueue() }   // Lyrion's queue: not Roon's
     RoundButton {
@@ -526,6 +594,7 @@ Item {
     }
 
     NpStage {
+        id: npStage
         anchors.fill: parent
         mode: root.staged ? root.stageMode : ""
         animKind: root.stageAnim !== "" ? root.stageAnim : Player.npAnimation
@@ -542,8 +611,16 @@ Item {
     }
     onShownChanged: if (!shown) chooser.close()
 
-    // the meters run for the VU panels, and for the cassette deck's level
-    // meters, here or at full screen (only our own DAC has levels)
+    // the meters run for the VU panels, and for any animation that feeds on the
+    // VU daemon — the cassette deck's level meters, the spectrum scenes, the
+    // fireplace — here or at full screen (only our own DAC has levels). The host
+    // drives Vu.active for the whole time such a scene is shown, so the daemon's
+    // socket stays open and the bars move; the scene no longer has to self-arm,
+    // which used to race with this binding and leave the spectrum frozen.
     Binding { target: Vu; property: "active"; value: root.shown && Player.isOwn && (root.effVu || (root.staged && root.stageMode === "vu")
-                                                     || ((root.effAnim || (root.staged && root.stageMode === "anim")) && Player.npAnimation === "cassette" && root.stageAnim === "")) }
+                                                     || (root.effAnim && !root.staged && npAnim.wantsVu)
+                                                     || (root.staged && root.stageMode === "anim" && npStage.wantsVu)) }
+
+    // scelta dello stile orologio, aperta dalla freccetta sul pill dell'ora
+    ContextMenu { id: clockMenu; z: 999 }
 }

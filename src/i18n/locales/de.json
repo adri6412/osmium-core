@@ -4,6 +4,17 @@
     "flag": "🇩🇪",
     "locale": "de-DE"
   },
+  "analytics": {
+    "title": "Anonyme Statistiken",
+    "intro": "Helfen Sie, Osmium zu verbessern, indem Sie anonyme Nutzungsstatistiken teilen.",
+    "osmiumTitle": "Osmium-Statistiken",
+    "osmiumHelp": "Osmium verbessern helfen? Wenn Sie dies aktivieren, teilen Sie anonyme Nutzungsstatistiken, damit das Projekt die wesentlichen Daten sammeln kann, um zu verstehen, wie es vorankommt: eine zufaellige Kennung ohne Bezug zu Ihrer Hardware, die verwendete Version und eine grobe Beschreibung des Geraets. Es werden keine personenbezogenen Daten, keine Musik und keine IP-Adresse gespeichert. Sie koennen dies jederzeit in den Einstellungen aendern.",
+    "lyrionTitle": "Lyrion-Statistiken",
+    "lyrionHelp": "Auch anonyme Lyrion-Statistiken (LMS) teilen? Aktiviert die anonyme Nutzungserfassung von Lyrion. Sie koennen dies jederzeit in den Einstellungen aendern.",
+    "yes": "Ja, dem Projekt helfen",
+    "no": "Nein, danke",
+    "settingsTitle": "Anonyme Statistiken"
+  },
   "common": {
     "back": "Zurück",
     "next": "Weiter",
@@ -448,6 +459,8 @@
       "vuHint": "Wähle einen Look: Die Anzeigen schalten sich ein",
       "animTitle": "Animationen",
       "animHint": "Such dir eine aus: Sie tritt an die Stelle der Messgeräte.",
+      "spectrumTitle": "Spektrum",
+      "spectrumHint": "Wähle einen Stil: der Analyzer startet",
       "loadError": "Die Liste konnte nicht geladen werden."
     },
     "view": {
@@ -697,6 +710,8 @@
       "playback": "Wiedergabe",
       "vuMeters": "VU-Meter",
       "animations": "Animationen",
+      "spettro": "Spektrum",
+      "clock": "Uhr",
       "library": "Bibliothek",
       "dsp": "DSP / Equalizer",
       "multiroom": "Lyrion Music Server",
@@ -706,6 +721,7 @@
       "webRemote": "Android Companion",
       "webRemoteIos": "iPhone / iPad (LyrPlay)",
       "ssh": "SSH-Zugriff",
+      "privacy": "Anonyme Statistiken",
       "pointer": "Mauszeiger",
       "uiResolution": "Bildschirmauflösung",
       "uiScreens": "Mehr als ein Bildschirm",
@@ -768,6 +784,15 @@
       "cassette": "Kassette",
       "cdfront": "CD-Player",
       "changer": "CD-Wechsler",
+      "spectrum-neon": "Spektrum · Neon",
+      "spectrum-fire": "Spektrum · Feuer",
+      "spectrum-mirror": "Spektrum · Spiegel",
+      "spectrum-rainbow": "Spektrum · Regenbogen",
+      "spectrum-silver": "Spektrum · Silber",
+      "spectrum-stars": "Spektrum · Sterne",
+      "spectrum-mountain": "Spektrum · Berg",
+      "spectrum-dots": "Spektrum · Punkte",
+      "spectrum-capsules": "Spektrum · Kapseln",
       "fireplace": "Kamin",
       "seasonNotice": "Frohe Weihnachten! Bis zum 6. Januar kann der Wiedergabebildschirm einen Kamin zeigen, dessen Flammen zur Musik tanzen.",
       "seasonOn": "Einschalten",
@@ -778,6 +803,20 @@
       "storeEmpty": "Es stehen derzeit keine weiteren Animationen zum Herunterladen bereit.",
       "storeCheck": "Noch einmal überprüfen",
       "removeConfirm": "Die Animation „{name}“ von diesem Gerät entfernen? Du kannst sie später erneut herunterladen."
+    },
+    "spettro": {
+      "help": "Statt der VU-Meter kann der Now-Playing-Bildschirm einen Spektrum-Analyzer zeigen, der sich mit der Musik bewegt. Wähle aus neun Looks."
+    },
+    "clock": {
+      "help": "Die Vollbild-Uhr, die nach einer Minute Ruhe erscheint oder wenn du sie im Wiedergabebildschirm aufrufst. Wähle ihr Aussehen.",
+      "option": {
+        "classic": "Klassisch",
+        "nixie": "Nixie-Röhren"
+      },
+      "optionHelp": {
+        "classic": "Große schlichte Ziffern",
+        "nixie": "Leuchtende Nixie-Röhren"
+      }
     },
     "uiMotion": {
       "help": "Wie stark sich der Bildschirm bei Berührung bewegt. Die Bewegung ist kurz und stoppt von selbst, sodass sie den Grafikchip so gut wie gar nicht belastet; schalte sie aus, wenn du möchtest, dass die Benutzeroberfläche unbewegt bleibt.",
@@ -1223,7 +1262,16 @@
       "projectNote": "Der projekteigene Code wird unter der GNU AGPL-3.0-only veröffentlicht; kommerzielle Lizenzen sind über info@osmiumsound.it erhältlich. Quelle: github.com/adri6412/osmium-sound",
       "lyrionNote": "Unabhängiges Projekt, steht in keiner Verbindung zu Osmium Sound. Installation über den offiziellen LMS-Community-Server; Quelle: github.com/LMS-Community/slimserver",
       "debianCount": "Debian-Pakete in diesem Image: {n}. Die vollständige Liste samt zugehöriger Lizenzen ist in der Web-Administration unter „Einstellungen“ → „Lizenzen & Credits“ zu finden.",
-      "debianMissing": "Die Paketliste dieses Images ist nicht verfügbar."
+      "debianMissing": "Die Paketliste dieses Images ist nicht verfügbar.",
+      "contributorsTitle": "Mitwirkende",
+      "contributorsIntro": "Personen, die mit Code und/oder Assets zum Projekt beigetragen haben:",
+      "roles": {
+        "deTranslation": "Deutsche Übersetzung",
+        "frTranslation": "Französische Übersetzung",
+        "csTranslation": "Tschechische Übersetzung",
+        "vumeter": "VU-Meter",
+        "spectrum": "Spektrumanalysator"
+      }
     },
     "cdRip": {
       "ripNow": "CD rippen",

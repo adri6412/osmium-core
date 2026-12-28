@@ -26,6 +26,19 @@
     "rebootConfirm": "Redémarrer Osmium maintenant ? La lecture s'arrête et l'appareil sera de nouveau disponible dans environ une minute.",
     "shutdownConfirm": "Éteindre Osmium maintenant ? La lecture s'arrête et l'appareil reste éteint jusqu'à ce que vous le rallumiez."
   },
+  "analytics": {
+    "title": "Un choix rapide sur les statistiques",
+    "intro": "Cette mise à jour ajoute des statistiques anonymes facultatives. Choisissez si vous souhaitez les activer — vous pouvez modifier les deux à tout moment dans les Réglages.",
+    "osmiumTitle": "Statistiques d'utilisation d'Osmium",
+    "osmiumHelp": "Dire oui aide le projet à collecter des données anonymes essentielles pour comprendre son évolution : combien d'appareils sont actifs, sur quelle version et sur quel type de matériel. Sont envoyés un identifiant aléatoire (non lié à vous ni à votre matériel), la version et une description sommaire de l'appareil. Aucune donnée personnelle, aucune musique, aucune adresse IP n'est conservée.",
+    "lyrionTitle": "Statistiques d'utilisation de Lyrion",
+    "lyrionHelp": "Envoie un rapport anonyme à la communauté Lyrion (stats.lms-community.org) : version, système d'exploitation, plugins actifs et nombre de morceaux et de lecteurs. Aucune donnée personnelle, aucun titre de morceau.",
+    "footer": "Vous pouvez désactiver l'une ou l'autre à tout moment dans les Réglages.",
+    "saveBtn": "Enregistrer mon choix",
+    "settingsTitle": "Statistiques anonymes",
+    "settingsOsmium": "Statistiques d'utilisation d'Osmium",
+    "settingsLyrion": "Statistiques d'utilisation de Lyrion"
+  },
   "auth": {
     "loginTitle": "Connexion",
     "loginSubtitle": "Interface d'administration de l'appareil.",
@@ -296,6 +309,10 @@
         "label": "Animations",
         "desc": "Un CD, un changeur de CD, un vinyle ou une cassette à la place des vumètres"
       },
+      "spectrum": {
+        "label": "Spectre",
+        "desc": "Un analyseur de spectre à la place des VU-mètres"
+      },
       "display": {
         "label": "Mode d'affichage",
         "desc": "Interface à l'écran ou sans écran"
@@ -319,6 +336,10 @@
       "account": {
         "label": "Compte de l'interface web",
         "desc": "Nom d'utilisateur et mot de passe"
+      },
+      "privacy": {
+        "label": "Statistiques anonymes",
+        "desc": "Statistiques d'utilisation d'Osmium et de Lyrion"
       },
       "backup": {
         "label": "Sauvegarde et restauration",
@@ -472,7 +493,16 @@
       "packagesMissing": "La liste des paquets de cette image n'est pas disponible : elle est écrite lors de la construction de l'image.",
       "generated": "Liste écrite lors de la construction de l'image, le {date}. Chaque licence provient du fichier copyright du paquet lui-même.",
       "filter": "Filtrer par nom ou licence",
-      "sourceOffer": "Les composants GPL et LGPL sont des binaires non modifiés de Debian et de LMS-Community. Leur code source se trouve sur deb.debian.org (la suite indiquée ci-dessus) et sur GitHub ; une archive source complète correspondant à cette image peut être demandée à info@osmiumsound.it."
+      "sourceOffer": "Les composants GPL et LGPL sont des binaires non modifiés de Debian et de LMS-Community. Leur code source se trouve sur deb.debian.org (la suite indiquée ci-dessus) et sur GitHub ; une archive source complète correspondant à cette image peut être demandée à info@osmiumsound.it.",
+      "contributorsTitle": "Contributeurs",
+      "contributorsIntro": "Les personnes ayant contribué au projet par du code et/ou des ressources :",
+      "roles": {
+        "deTranslation": "Traduction allemande",
+        "frTranslation": "Traduction française",
+        "csTranslation": "Traduction tchèque",
+        "vumeter": "VU-mètres",
+        "spectrum": "Analyseur de spectre"
+      }
     },
     "recommend": {
       "intro": "Des albums susceptibles de vous plaire, choisis à partir de ce que vous écoutez. Ils sont calculés sur cet appareil de temps en temps, jamais pendant que vous naviguez, et affichés dans Musique → Recommandations.",
@@ -1099,6 +1129,11 @@
       "removeConfirm": "Retirer l'animation « {name} » de l'appareil ? Vous pourrez la télécharger à nouveau plus tard.",
       "storeFailed": "La boutique d'animations n'a pas répondu"
     },
+    "spettro": {
+      "help": "Choisissez un style : l'analyseur s'affiche quand les VU-mètres sont éteints.",
+      "saved": "Style du spectre enregistré",
+      "failed": "Impossible d'enregistrer le style du spectre"
+    },
     "display": {
       "currentLabel": "Actuel",
       "panel": {
@@ -1257,6 +1292,9 @@
       "change": "Changer les identifiants",
       "updated": "Mot de passe mis à jour",
       "updateFailed": "Impossible de mettre à jour"
+    },
+    "privacy": {
+      "saved": "Choix enregistré"
     },
     "backup": {
       "hint": "Enregistrez la configuration de l'appareil, les préférences et playlists de Lyrion, les réseaux Wi-Fi, les partages et ce compte. Chaque sauvegarde est chiffrée avec le mot de passe de sauvegarde.",

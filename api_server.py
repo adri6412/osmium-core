@@ -22,6 +22,7 @@ import datetime as _datetime
 import threading
 
 import queue
+import uuid
 import zipfile
 import io
 import glob
@@ -6160,10 +6161,22 @@ def set_vu_style(style):
 #  headless unit); ABSENT, unreadable or unknown content means "none".
 # ──────────────────────────────────────────────────────────────────
 NOWPLAYING_ANIMATION_FILE = '/etc/hifi-player/nowplaying-animation'
-# the scenes the interface ships; the animation store adds more (below)
-NOWPLAYING_ANIMATION_BUILTIN = ('none', 'cd', 'cdfront', 'changer', 'vinyl', 'cassette')
+# the scenes the interface ships; the animation store adds more (below).
+# The spectrum analyser is ONE animation, 'espectro'; its nine looks are a
+# separate device setting (SPECTRUM_STYLE_* below), chosen from the dedicated
+# "Spectrum" button/section, not from the animations list. For a while each look
+# shipped as its own scene ('spectrum-neon' ... 'spectrum-capsules'); those ids
+# are retired and map back to 'espectro' (the look they named is recovered by
+# get_spectrum_style(), so an existing selection carries over).
+NOWPLAYING_ANIMATION_BUILTIN = ('none', 'cd', 'cdfront', 'changer', 'vinyl', 'cassette', 'espectro')
 NOWPLAYING_ANIMATION_CHOICES = NOWPLAYING_ANIMATION_BUILTIN
 NOWPLAYING_ANIMATION_DEFAULT = 'none'
+# retired per-style spectrum scene ids, each mapped back to the single 'espectro'
+# visual when reading the stored choice.
+_SPECTRUM_SCENE_IDS = ('spectrum-neon', 'spectrum-fire', 'spectrum-mirror', 'spectrum-rainbow',
+                       'spectrum-silver', 'spectrum-stars', 'spectrum-mountain', 'spectrum-dots',
+                       'spectrum-capsules')
+NOWPLAYING_ANIMATION_LEGACY = {sid: 'espectro' for sid in _SPECTRUM_SCENE_IDS}
 
 
 # Seasonal scenes: shipped with the interface like the built-in ones, but
@@ -6171,7 +6184,11 @@ NOWPLAYING_ANIMATION_DEFAULT = 'none'
 # can never list or install a scene under one of them.
 NOWPLAYING_ANIMATION_SEASONAL = ('fireplace',)
 NOWPLAYING_ANIMATION_SEASONAL_NAMES = {'fireplace': {'en': 'Fireplace', 'it': 'Caminetto'}}
-NOWPLAYING_ANIMATION_RESERVED = NOWPLAYING_ANIMATION_BUILTIN + NOWPLAYING_ANIMATION_SEASONAL
+# 'nixie' is the full-screen clock look (see CLOCK_STYLE_* below), not an
+# animation; reserved here too so a store pack can never list or install a
+# scene under that id.
+NOWPLAYING_ANIMATION_RESERVED = (NOWPLAYING_ANIMATION_BUILTIN + NOWPLAYING_ANIMATION_SEASONAL + ('nixie',)
+                                 + tuple(NOWPLAYING_ANIMATION_LEGACY))
 
 
 def _season_today():
@@ -6228,6 +6245,7 @@ def get_nowplaying_animation():
             animation = f.read(64).strip()
     except Exception:
         pass
+    animation = NOWPLAYING_ANIMATION_LEGACY.get(animation, animation)
     store = list_store_animations()
     state = _season_state()
     seasonal = seasonal_animations()
@@ -6256,6 +6274,392 @@ def set_nowplaying_animation(animation):
         return {'success': False, 'animation': get_nowplaying_animation()['animation'],
                 'code': 'prefs.saveFailed', 'message': _t('prefs.saveFailed', _lang())}
     return {'success': True, 'animation': animation}
+
+
+# ──────────────────────────────────────────────────────────────────
+#  Spectrum style: the 'espectro' analyser draws ONE of nine looks. Which one
+#  is a device-wide setting (like the clock style below), so the kiosk and the
+#  web admin agree on it and it survives reboots and the A/B image updates.
+#  The ids and their order match the `estilos` array in
+#  native-ui-qt/qml/Espectro.qml. ABSENT or unknown content means the default
+#  ('neon'); for a unit that had one of the retired per-style spectrum scenes
+#  selected (spectrum-<x>), the look is recovered from that choice the first
+#  time this is read, so the selection carries over with no write.
+# ──────────────────────────────────────────────────────────────────
+SPECTRUM_STYLE_FILE = '/etc/hifi-player/spectrum-style'
+SPECTRUM_STYLE_DEFAULT = 'neon'
+SPECTRUM_STYLES = ('neon', 'fogo', 'espelho', 'arco', 'prata', 'estrelas', 'montanha', 'pontos', 'capsulas')
+SPECTRUM_STYLE_NAMES = {
+    # Nomi originali (portoghesi), identici in ogni lingua: non si traducono.
+    'neon':     {'en': 'Neon',     'it': 'Neon'},
+    'fogo':     {'en': 'Fogo',     'it': 'Fogo'},
+    'espelho':  {'en': 'Espelho',  'it': 'Espelho'},
+    'arco':     {'en': 'Arco',     'it': 'Arco'},
+    'prata':    {'en': 'Prata',    'it': 'Prata'},
+    'estrelas': {'en': 'Estrelas', 'it': 'Estrelas'},
+    'montanha': {'en': 'Montanha', 'it': 'Montanha'},
+    'pontos':   {'en': 'Pontos',   'it': 'Pontos'},
+    'capsulas': {'en': 'Capsulas', 'it': 'Capsulas'},
+}
+# the retired per-style scene ids (spectrum-<x>, English suffixes) -> the style
+# they named, so a unit that had one selected carries that look over.
+_SPECTRUM_SCENE_TO_STYLE = dict(zip(_SPECTRUM_SCENE_IDS, SPECTRUM_STYLES))
+_I18N_MESSAGES.setdefault('prefs.spectrumStyleUnknown',
+                          {'en': 'That spectrum style is not available',
+                           'it': 'Questo stile dello spettro non è disponibile'})
+
+
+def spectrum_styles_list():
+    """[{id, name:{en,it}}] of the nine looks, in their declared order."""
+    return [{'id': s, 'name': dict(SPECTRUM_STYLE_NAMES[s])} for s in SPECTRUM_STYLES]
+
+
+def get_spectrum_style():
+    """Return { style, styles }. When no style has been saved yet, fall back to
+    the look named by a retired 'spectrum-<x>' animation choice, so a unit that
+    had one of the old per-style spectrum scenes selected keeps that look."""
+    style = ''
+    try:
+        with open(SPECTRUM_STYLE_FILE) as f:
+            style = f.read(32).strip()
+    except Exception:
+        pass
+    if style not in SPECTRUM_STYLES:
+        style = SPECTRUM_STYLE_DEFAULT
+        try:
+            with open(NOWPLAYING_ANIMATION_FILE) as f:
+                raw = f.read(64).strip()
+            if raw in _SPECTRUM_SCENE_TO_STYLE:
+                style = _SPECTRUM_SCENE_TO_STYLE[raw]
+        except Exception:
+            pass
+    return {'style': style, 'styles': spectrum_styles_list()}
+
+
+def set_spectrum_style(style):
+    """Persist the spectrum look. Only one of the nine built-in ids is accepted."""
+    style = str(style or '').strip()
+    if style not in SPECTRUM_STYLES:
+        return {'success': False, 'style': get_spectrum_style()['style'],
+                'code': 'prefs.spectrumStyleUnknown', 'message': _t('prefs.spectrumStyleUnknown', _lang())}
+    try:
+        os.makedirs(os.path.dirname(SPECTRUM_STYLE_FILE), exist_ok=True)
+        tmp = SPECTRUM_STYLE_FILE + '.tmp'
+        with open(tmp, 'w') as f:
+            f.write(style + '\n')
+        os.replace(tmp, SPECTRUM_STYLE_FILE)
+    except Exception:
+        log.exception("set_spectrum_style: persist failed")
+        return {'success': False, 'style': get_spectrum_style()['style'],
+                'code': 'prefs.saveFailed', 'message': _t('prefs.saveFailed', _lang())}
+    return {'success': True, 'style': style}
+
+
+# ──────────────────────────────────────────────────────────────────
+#  Clock style: the full-screen clock (the screensaver and the Now
+#  Playing clock) shows either the classic digits or the Nixie-tube
+#  clock. This is NOT a Now Playing animation — it is kept out of the
+#  animation lists and the store — just an alternative look for the
+#  built-in clock, selectable from Settings. ABSENT, unreadable or
+#  unknown content means "classic". Persisted like the choices above so
+#  it is reachable from the web admin on a headless unit.
+# ──────────────────────────────────────────────────────────────────
+CLOCK_STYLE_FILE = '/etc/hifi-player/clock-style'
+CLOCK_STYLE_CHOICES = ('classic', 'nixie')
+CLOCK_STYLE_DEFAULT = 'classic'
+
+_I18N_MESSAGES.setdefault('prefs.clockStyleUnknown',
+                          {'en': 'That clock style is not available', 'it': 'Questo stile di orologio non è disponibile'})
+
+def get_clock_style():
+    """Return { style, choices }. style is 'classic' (default) or 'nixie'."""
+    style = CLOCK_STYLE_DEFAULT
+    try:
+        with open(CLOCK_STYLE_FILE) as f:
+            style = f.read(32).strip()
+    except Exception:
+        pass
+    if style not in CLOCK_STYLE_CHOICES:
+        style = CLOCK_STYLE_DEFAULT
+    return {'style': style, 'choices': list(CLOCK_STYLE_CHOICES)}
+
+def set_clock_style(style):
+    """Persist the clock-style choice ('classic' or 'nixie')."""
+    if not isinstance(style, str) or style.strip() not in CLOCK_STYLE_CHOICES:
+        return {'success': False, 'style': get_clock_style()['style'],
+                'code': 'prefs.clockStyleUnknown', 'message': _t('prefs.clockStyleUnknown', _lang())}
+    style = style.strip()
+    try:
+        os.makedirs(os.path.dirname(CLOCK_STYLE_FILE), exist_ok=True)
+        tmp = CLOCK_STYLE_FILE + '.tmp'
+        with open(tmp, 'w') as f:
+            f.write(style + '\n')
+        os.replace(tmp, CLOCK_STYLE_FILE)
+    except Exception:
+        log.exception("set_clock_style: persist failed")
+        return {'success': False, 'style': get_clock_style()['style'],
+                'code': 'prefs.saveFailed', 'message': _t('prefs.saveFailed', _lang())}
+    return {'success': True, 'style': style}
+
+
+# ---------------------------------------------------------------------------
+# Anonymous, consent-gated usage analytics (see website/privacy.html).
+#
+# Only after the owner turns Osmium analytics ON does anything leave the box,
+# and only this: a random per-install id (generated the moment they consent,
+# NEVER derived from hardware) plus a coarse description of the box — version,
+# release channel, platform, board class and DAC class. The receiver (the
+# osmium-iso-tracker worker) stores no IP, no serial numbers, no fine-grained
+# hardware; board and DAC classes are reported on their own, never combined,
+# so one box cannot be singled out.
+#
+# The id exists only to count distinct boxes exactly (how many, on which
+# version, on which hardware). Turning analytics OFF clears it here and tells
+# the worker to forget it (POST /t/forget) — the erasure right, honoured
+# automatically.
+#
+# The Lyrion choice (stats.lms-community.org) is a SEPARATE consent kept in the
+# same file so the one dual popup can set both. We never send it anywhere: it
+# is applied through the existing "Analytics" LMS plugin in sources_server.
+# ---------------------------------------------------------------------------
+ANALYTICS_CONSENT_FILE = '/etc/hifi-player/analytics-consent.json'
+ANALYTICS_BEACON_URL = os.environ.get('HIFI_ANALYTICS_BEACON_URL',
+                                      'https://file.osmiumsound.it/t')
+ANALYTICS_FORGET_URL = os.environ.get('HIFI_ANALYTICS_FORGET_URL',
+                                      'https://file.osmiumsound.it/t/forget')
+# The one-time, id-less tally of the choice itself (both yes and no), so the
+# project can see the opt-in/opt-out rate. Opt-outs never beacon, so this is the
+# only place a "no" is ever counted — and it carries no identifier.
+ANALYTICS_CONSENT_URL = os.environ.get('HIFI_ANALYTICS_CONSENT_URL',
+                                       'https://file.osmiumsound.it/t/consent')
+ANALYTICS_BEACON_FIRST = 60             # first beacon this many seconds after boot
+ANALYTICS_BEACON_INTERVAL = 24 * 3600   # then once a day
+# sources_server owns the LMS plugin machinery; it listens on 8080 (api_server
+# itself is on 8000, which cannot reach LMS — see the companion proxy note).
+ANALYTICS_LMS_APPLY_URL = os.environ.get(
+    'HIFI_ANALYTICS_LMS_APPLY_URL', 'http://127.0.0.1:8080/api/lms_analytics')
+
+
+def _analytics_board():
+    """A coarse board class: never a serial or a precise revision, just enough
+    to answer "what are people running this on"."""
+    try:
+        if hifi_platform.platform() == 'rpi':
+            model = ''
+            try:
+                with open('/proc/device-tree/model', 'rb') as fh:
+                    model = fh.read().decode('utf-8', 'replace').replace('\x00', '').strip().lower()
+            except Exception:
+                pass
+            if 'compute module 5' in model:
+                return 'cm5'
+            if 'compute module 4' in model:
+                return 'cm4'
+            if 'pi 5' in model:
+                return 'pi5'
+            if 'pi 4' in model:
+                return 'pi4'
+            if 'pi 3' in model:
+                return 'pi3'
+            if 'pi zero' in model:
+                return 'pi-zero'
+            return 'rpi-other'
+    except Exception:
+        pass
+    # x86: UEFI vs BIOS is a coarse, non-identifying split.
+    return 'x86-uefi' if os.path.isdir('/sys/firmware/efi') else 'x86-bios'
+
+
+def _analytics_dac_class():
+    """One of 'i2s-hat' / 'usb' / 'hdmi' / 'onboard' / 'other' for the current
+    output. A class, not a model name — the exact DAC is never reported."""
+    try:
+        if hifi_platform.is_raspberry() and _read_dac_hat().get('id'):
+            return 'i2s-hat'
+    except Exception:
+        pass
+    try:
+        out = (_sq_load().get('output') or 'default')
+    except Exception:
+        out = 'default'
+    try:
+        # list_audio_devices() returns {'devices': [...], 'current': ...}, not a
+        # bare list: iterating it directly walked the dict keys (strings), whose
+        # .get() raised, so every real DAC fell through to 'other'.
+        for d in list_audio_devices()['devices']:
+            if d.get('id') == out:
+                name = (d.get('name') or '').upper()
+                if 'USB' in name:
+                    return 'usb'
+                if 'HDMI' in name:
+                    return 'hdmi'
+                return 'onboard'
+    except Exception:
+        pass
+    return 'onboard' if out == 'default' else 'other'
+
+
+def _analytics_load():
+    """State dict: osmium(bool), lyrion(bool|None), install_id(str),
+    asked(bool), asked_version(str). A missing/garbled file reads as untouched."""
+    state = {'osmium': False, 'lyrion': None, 'install_id': '',
+             'asked': False, 'asked_version': ''}
+    try:
+        with open(ANALYTICS_CONSENT_FILE) as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            state['osmium'] = bool(data.get('osmium'))
+            lyr = data.get('lyrion')
+            state['lyrion'] = None if lyr is None else bool(lyr)
+            state['install_id'] = str(data.get('install_id') or '')
+            state['asked'] = bool(data.get('asked'))
+            state['asked_version'] = str(data.get('asked_version') or '')
+    except Exception:
+        pass
+    return state
+
+
+def _analytics_save(state):
+    os.makedirs(os.path.dirname(ANALYTICS_CONSENT_FILE), exist_ok=True)
+    tmp = ANALYTICS_CONSENT_FILE + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(state, f)
+    os.replace(tmp, ANALYTICS_CONSENT_FILE)
+
+
+def get_analytics_consent():
+    """What the UI needs: the two choices, whether we've already asked (so the
+    post-OTA popup shows at most once), and whether an id currently exists.
+    The id itself is never returned to the UI."""
+    s = _analytics_load()
+    return {'osmium': s['osmium'], 'lyrion': s['lyrion'],
+            'asked': s['asked'], 'asked_version': s['asked_version'],
+            'has_id': bool(s['install_id'])}
+
+
+def _analytics_payload(state):
+    return {
+        'install_id': state['install_id'],
+        'version': _installed_ui_version(),
+        'channel': get_ota_channel(),
+        'platform': hifi_platform.platform(),
+        'board': _analytics_board(),
+        'dac_class': _analytics_dac_class(),
+        'consent_osm': 1,
+        'consent_lms': (1 if state.get('lyrion') else 0) if state.get('lyrion') is not None else None,
+    }
+
+
+def _analytics_post(url, body):
+    data = json.dumps(body).encode('utf-8')
+    req = urllib.request.Request(
+        url, data=data, method='POST',
+        headers={'Content-Type': 'application/json', 'User-Agent': 'hifi-player-ota'})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        resp.read(64)
+
+
+def _analytics_send_beacon():
+    """Report the box once, if (and only if) Osmium analytics is on. Best
+    effort: a failed beacon is retried on the next cycle, never surfaced."""
+    state = _analytics_load()
+    if not state.get('osmium') or not state.get('install_id'):
+        return False
+    try:
+        _analytics_post(ANALYTICS_BEACON_URL, _analytics_payload(state))
+        return True
+    except Exception:
+        log.debug("analytics beacon failed", exc_info=True)
+        return False
+
+
+def _analytics_forget(install_id):
+    if not install_id:
+        return
+    try:
+        _analytics_post(ANALYTICS_FORGET_URL, {'install_id': install_id})
+    except Exception:
+        log.debug("analytics forget failed", exc_info=True)
+
+
+def _analytics_tally_consent(osmium, lyrion):
+    """Report the choice once, without any identifier: {osmium: bool} and, only
+    when it was actually asked, {lyrion: bool}. Best effort."""
+    body = {'osmium': bool(osmium)}
+    if lyrion is not None:
+        body['lyrion'] = bool(lyrion)
+    try:
+        _analytics_post(ANALYTICS_CONSENT_URL, body)
+    except Exception:
+        log.debug("analytics consent tally failed", exc_info=True)
+
+
+def _apply_lyrion_analytics(enabled):
+    """Hand the Lyrion (LMS) stats choice to sources_server, which owns the
+    'Analytics' plugin. Best effort and guarded: if sources_server or the route
+    is not up yet, the stored choice still stands and is applied on the next
+    LMS setup run."""
+    try:
+        _analytics_post(ANALYTICS_LMS_APPLY_URL, {'enabled': bool(enabled)})
+    except Exception:
+        log.debug("analytics: lyrion apply failed", exc_info=True)
+
+
+def set_analytics_consent(osmium=None, lyrion=None, asked=None):
+    """Persist whichever of the three fields is provided, then run side effects.
+    Turning Osmium on mints a random install id; turning it off clears the id
+    and fires a forget. A changed Lyrion choice is applied to LMS."""
+    s = _analytics_load()
+    was_asked = s['asked']
+    forget_id = ''
+    lyrion_changed = False
+    if osmium is not None:
+        osmium = bool(osmium)
+        if osmium and not s['install_id']:
+            s['install_id'] = str(uuid.uuid4())
+        if not osmium and s['osmium'] and s['install_id']:
+            forget_id = s['install_id']
+            s['install_id'] = ''
+        s['osmium'] = osmium
+    if lyrion is not None:
+        lyrion = bool(lyrion)
+        lyrion_changed = (s['lyrion'] != lyrion)
+        s['lyrion'] = lyrion
+    if asked:
+        s['asked'] = True
+        s['asked_version'] = _installed_ui_version()
+    elif asked is not None:
+        s['asked'] = bool(asked)
+    _analytics_save(s)
+    # Side effects only after the choice is safely on disk.
+    if forget_id:
+        threading.Thread(target=_analytics_forget, args=(forget_id,),
+                         daemon=True, name='analytics-forget').start()
+    if s['osmium'] and s['install_id']:
+        threading.Thread(target=_analytics_send_beacon,
+                         daemon=True, name='analytics-beacon-now').start()
+    if lyrion_changed:
+        threading.Thread(target=_apply_lyrion_analytics, args=(s['lyrion'],),
+                         daemon=True, name='analytics-lyrion-apply').start()
+    # The first time the question is answered (the OTA popup or the wizard), tally
+    # the choice itself, once, with no id. `lyrion` here is this call's argument,
+    # so a wizard that only answered Osmium reports no Lyrion tally.
+    if asked and not was_asked:
+        threading.Thread(target=_analytics_tally_consent, args=(s['osmium'], lyrion),
+                         daemon=True, name='analytics-consent-tally').start()
+    return get_analytics_consent()
+
+
+def _analytics_beacon_background():
+    """Boot + once a day. The first send waits a minute for the network to come
+    up; after that it is a plain daily tick."""
+    time.sleep(ANALYTICS_BEACON_FIRST)
+    while True:
+        try:
+            _analytics_send_beacon()
+        except Exception:
+            log.exception("analytics beacon: periodic send failed")
+        time.sleep(ANALYTICS_BEACON_INTERVAL)
 
 # ──────────────────────────────────────────────────────────────────
 #  VU meter store: more skins, downloaded on demand from
@@ -11695,6 +12099,15 @@ def get_credits():
             'url': 'https://lyrion.org',
             'source': 'https://github.com/LMS-Community/slimserver',
         },
+        # People who contributed code and/or assets. `work` is an i18n key under
+        # settings.notices.roles.* so each UI shows it in the current language.
+        'contributors': [
+            {'name': 'Jörn Hermann', 'work': 'deTranslation'},
+            {'name': 'Bbertatum', 'work': 'frTranslation'},
+            {'name': 'Alessandro Capitani', 'work': 'vumeter'},
+            {'name': 'Patrik Neuwirt', 'work': 'csTranslation'},
+            {'name': 'Roger Nascimiento', 'work': 'spectrum'},
+        ],
         'notices': notices if isinstance(notices, list) else [],
         'packages': packages if isinstance(packages, list) else [],
         'packages_available': isinstance(packages, list),
@@ -12128,6 +12541,44 @@ def api_set_nowplaying_animation():
     if result['success']:
         return jsonify(result)
     return jsonify(result), (400 if result.get('code') == 'prefs.animationUnknown' else 500)
+
+@app.route('/spectrum_style', methods=['GET'])
+def api_spectrum_style():
+    return jsonify(get_spectrum_style())
+
+@app.route('/spectrum_style', methods=['POST'])
+def api_set_spectrum_style():
+    data = request.get_json(silent=True)
+    result = set_spectrum_style(data.get('style') if isinstance(data, dict) else None)
+    if result['success']:
+        return jsonify(result)
+    return jsonify(result), (400 if result.get('code') == 'prefs.spectrumStyleUnknown' else 500)
+
+@app.route('/clock_style', methods=['GET'])
+def api_clock_style():
+    return jsonify(get_clock_style())
+
+@app.route('/clock_style', methods=['POST'])
+def api_set_clock_style():
+    data = request.get_json(silent=True)
+    result = set_clock_style(data.get('style') if isinstance(data, dict) else None)
+    if result['success']:
+        return jsonify(result)
+    return jsonify(result), (400 if result.get('code') == 'prefs.clockStyleUnknown' else 500)
+
+@app.route('/analytics/consent', methods=['GET'])
+def api_analytics_consent():
+    return jsonify(get_analytics_consent())
+
+@app.route('/analytics/consent', methods=['POST'])
+def api_set_analytics_consent():
+    data = request.get_json(silent=True) or {}
+    # Each field is optional so the UI can set one or both choices, and mark the
+    # user as having been asked, in a single call.
+    osmium = data.get('osmium') if 'osmium' in data else None
+    lyrion = data.get('lyrion') if 'lyrion' in data else None
+    asked = data.get('asked') if 'asked' in data else None
+    return jsonify(set_analytics_consent(osmium=osmium, lyrion=lyrion, asked=asked))
 
 @app.route('/vu_store', methods=['GET'])
 def api_vu_store():
@@ -13341,4 +13792,5 @@ if __name__ == '__main__':
     threading.Thread(target=_bt_autopair_background, daemon=True, name='bt-autopair').start()
     threading.Thread(target=_recommend_collector, daemon=True, name='recommend-plays').start()
     threading.Thread(target=_roon_link_sync, daemon=True, name='roon-link-boot').start()
+    threading.Thread(target=_analytics_beacon_background, daemon=True, name='analytics-beacon').start()
     app.run(host='127.0.0.1', port=8000, threaded=True)

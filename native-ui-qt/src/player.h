@@ -105,6 +105,7 @@ class Player : public QObject {
     // off: "none", "cd", "cdfront", "changer", "vinyl", "cassette" or the id of one
     // downloaded from the animation store (Settings → Animations)
     Q_PROPERTY(QString npAnimation READ npAnimation WRITE setNpAnimation NOTIFY settingsChanged)
+    Q_PROPERTY(QString spectrumStyle READ spectrumStyle WRITE setSpectrumStyle NOTIFY settingsChanged)
     Q_PROPERTY(int autoexpandSecs READ autoexpandSecs NOTIFY settingsChanged)
     // aggiornamento in corso
     Q_PROPERTY(QString otaState READ otaState NOTIFY otaChanged)
@@ -184,6 +185,8 @@ public:
     void setVuStyle(const QString &style);
     QString npAnimation() const { return m_npAnimation; }
     void setNpAnimation(const QString &kind);
+    QString spectrumStyle() const { return m_spectrumStyle; }
+    void setSpectrumStyle(const QString &style);
     int autoexpandSecs() const { return m_autoexpand; }
     QString otaState() const { return m_otaState; }
     QString otaMessage() const { return m_otaMsg; }
@@ -361,6 +364,7 @@ private:
     bool m_holdStarts = false;
     QString m_vuStyle = "classic";
     QString m_npAnimation = "none";
+    QString m_spectrumStyle = "neon";
     int m_autoexpand = 0;
     QString m_otaState = "idle", m_otaMsg, m_otaKind;
     int m_otaPct = 0;

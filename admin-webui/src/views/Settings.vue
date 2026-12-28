@@ -60,11 +60,15 @@ const sections = computed(() => [
   // What the kiosk draws in place of the meters when they are off. Only the
   // choice lives here: the animations themselves exist on the device screen.
   { key: 'animations', icon: 'sparkles', label: t('settings.sections.animations.label'), desc: t('settings.sections.animations.desc') },
+  // The spectrum analyser: one scene with a device-wide style. Like the
+  // animations above, only the pick lives here; the analyser runs on the device.
+  { key: 'spectrum', icon: 'audio-lines', label: t('settings.sections.spectrum.label'), desc: t('settings.sections.spectrum.desc') },
   { key: 'display',  icon: 'monitor',    label: t('settings.sections.display.label'),   desc: t('settings.sections.display.desc') },
   { key: 'timezone',  icon: 'history',   label: t('settings.sections.timezone.label'),  desc: t('settings.sections.timezone.desc') },
   { key: 'updates',   icon: 'refresh-cw', label: t('settings.sections.updates.label'),  desc: t('settings.sections.updates.desc') },
   { key: 'companion', icon: 'share-2',   label: t('settings.sections.companion.label'), desc: t('settings.sections.companion.desc') },
   { key: 'companionIos', icon: 'link',   label: t('settings.sections.companionIos.label'), desc: t('settings.sections.companionIos.desc') },
+  { key: 'privacy',   icon: 'lock',      label: t('settings.sections.privacy.label'),   desc: t('settings.sections.privacy.desc') },
   { key: 'account',   icon: 'user',      label: t('settings.sections.account.label'),   desc: t('settings.sections.account.desc') },
   { key: 'backup',    icon: 'copy',      label: t('settings.sections.backup.label'),    desc: t('settings.sections.backup.desc') },
   { key: 'language',  icon: 'globe',     label: t('settings.sections.language.label'),  desc: t('settings.sections.language.desc') },
@@ -92,9 +96,9 @@ const grp = ref('');
 const groups = [
   { id: 'music',   icon: 'library',  secs: ['sources', 'cdRip', 'lyrion', 'playback', 'recommend'] },
   { id: 'sound',   icon: 'volume-2', secs: ['audio', 'audioAdvanced', 'zones', 'btSpeakers', 'extPlayers', 'roon'] },
-  { id: 'look',    icon: 'monitor',  secs: ['vuMeters', 'animations', 'display', 'language'] },
+  { id: 'look',    icon: 'monitor',  secs: ['vuMeters', 'animations', 'spectrum', 'display', 'language'] },
   { id: 'control', icon: 'remote',   secs: ['remote', 'companion', 'companionIos'] },
-  { id: 'network', icon: 'wifi',     secs: ['network', 'tailscale', 'services', 'account'] },
+  { id: 'network', icon: 'wifi',     secs: ['network', 'tailscale', 'services', 'account', 'privacy'] },
   { id: 'system',  icon: 'info',     secs: ['timezone', 'updates', 'backup', 'system', 'systemTweaks', 'drivers', 'notices'] },
 ];
 function groupOf(key) { const g = groups.find((x) => x.secs.includes(key)); return g ? g.id : ''; }
@@ -1425,6 +1429,55 @@ async function setNpAnimation(animation) {
   else say(bodyMsg(r, t('settings.animations.failed')), true);
 }
 
+// ── Spectrum analyser ──────────────────────────────────────────────
+// The spectrum is one Now Playing scene (animation "espectro") with a
+// device-wide style. Only the pick lives here, like the animations above;
+// the analyser itself runs on the device screen. Each style shows a small
+// preview built from its own palette (there is no still to capture).
+const spectrumStyle = ref('neon');
+const spectrumStyles = ref([]);
+async function loadSpectrumStyle() {
+  const r = await api.sys('spectrum_style');
+  if (!r.ok) return;
+  spectrumStyle.value = r.data.style || 'neon';
+  spectrumStyles.value = Array.isArray(r.data.styles) ? r.data.styles : [];
+}
+function spectrumStyleName(s) { return (s.name && (s.name[lang.value] || s.name.en)) || s.id; }
+// the gradient each style's bars are drawn with (bottom → top), and the
+// backdrop for the Canvas-drawn ones; evokes Espectro.qml without a still.
+const SPECTRUM_PALETTE = {
+  neon:     { bars: ['#7ffcff', '#0a8fd0'] },
+  fogo:     { bars: ['#ffb02e', '#e0122a'] },
+  espelho:  { bars: ['#b8fff0', '#12d8a4'] },
+  arco:     { rainbow: true },
+  prata:    { bars: ['#ffffff', '#8fb4d8'] },
+  estrelas: { bg: '#061024', bars: ['#8ff6ff', '#0a7fb4'] },
+  montanha: { bg: '#07140a', bars: ['#ecffa0', '#2a6400'] },
+  pontos:   { bg: '#1b2030', bars: ['#8ff6ff', '#0a7fb4'] },
+  capsulas: { bg: '#000000', bars: ['#3fdcff', '#ff5b7a'] },
+};
+const SPECTRUM_BAR_H = [0.42, 0.7, 0.52, 0.9, 0.62, 0.8, 0.46, 0.66, 0.5];
+function spectrumBg(id) { return (SPECTRUM_PALETTE[id] || {}).bg || 'transparent'; }
+function spectrumBarStyle(id, i) {
+  const p = SPECTRUM_PALETTE[id] || {};
+  const h = Math.round(SPECTRUM_BAR_H[i % SPECTRUM_BAR_H.length] * 100);
+  if (p.rainbow) return { height: h + '%', background: 'hsl(' + Math.round((i / SPECTRUM_BAR_H.length) * 300) + ', 90%, 60%)' };
+  const bars = p.bars || ['#8ff6ff', '#0a7fb4'];
+  return { height: h + '%', background: 'linear-gradient(to top, ' + bars[1] + ', ' + bars[0] + ')' };
+}
+const spectrumChosen = (id) => npAnimation.value === 'espectro' && spectrumStyle.value === id;
+async function setSpectrumStyle(id) {
+  if (id !== spectrumStyle.value) {
+    const r = await api.sysPost('spectrum_style', { style: id });
+    if (!r.ok || r.data.success === false) { say(bodyMsg(r, t('settings.spettro.failed')), true); return; }
+    spectrumStyle.value = r.data.style || id;
+  }
+  // choosing a style also selects the scene (the meters are already off here)
+  if (npAnimation.value !== 'espectro') { await setNpAnimation('espectro'); return; }
+  say(t('settings.spettro.saved'));
+}
+watch(open, (k) => { if (k === 'spectrum') loadSpectrumStyle(); });
+
 // ── VU meter store ─────────────────────────────────────────────────
 // More looks published by Osmium Sound, downloaded by the device itself (the
 // list is signed and checked there). Re-read while the device checks the
@@ -1874,6 +1927,37 @@ async function changePw() {
   else say(bodyMsg(r, t('settings.account.updateFailed')), true);
 }
 
+// ── anonymous statistics (grant / revoke later) ───────────────────────
+// Mirrors the forced consent popup (AnalyticsConsent.vue): the same two
+// switches, so a choice made there — or declined — can be changed here at any
+// time. Turning Osmium off tells the receiver to forget this device's random id
+// (the erasure right); see set_analytics_consent in api_server.py.
+const privacy = reactive({ osmium: false, lyrion: false, loaded: false });
+async function loadPrivacy() {
+  const r = await api.sys('analytics');
+  if (r.ok && r.data) {
+    privacy.osmium = !!r.data.osmium;
+    privacy.lyrion = !!r.data.lyrion;
+    privacy.loaded = true;
+  }
+}
+async function savePrivacy(which, value) {
+  const prev = privacy[which];
+  privacy[which] = value;
+  const body = { asked: true };
+  body[which] = value;
+  const r = await api.sysPost('analytics', body);
+  if (r.ok && r.data) {
+    privacy.osmium = !!r.data.osmium;
+    privacy.lyrion = (r.data.lyrion == null) ? privacy.lyrion : !!r.data.lyrion;
+    say(t('settings.privacy.saved'));
+  } else {
+    privacy[which] = prev; // roll back the switch if the save did not land
+    say(t('common.networkError'), true);
+  }
+}
+watch(open, (v) => { if (v === 'privacy' && !privacy.loaded) loadPrivacy(); });
+
 // ── backup / restore ──────────────────────────────────────────────
 // Every backup is encrypted, with one password the owner chooses once and the
 // device keeps (hifi_backup.save_passphrase): create, download and the weekly
@@ -2089,7 +2173,7 @@ async function saveBackupScheduled(v) {
 
 onMounted(async () => {
   loadNet(); loadIpv4(); loadAudio(); loadDsp(); loadFir(); loadToggles(); loadShell(); loadLms(); loadLyrion(); loadSkin(); loadPlayback();
-  loadMode(); loadEngine(); loadPlayerEnabled(); loadUiRes(); loadUiScreens(); loadUiRefresh(); loadUiRotation(); loadPointer(); loadTimezone(); loadVuMeter(); loadVuStyle(); loadVuStore(false); loadNpAnimation(); loadAnimStore(false); loadAutoExpand(); loadChannel(); checkAll(); resumePlanIfRunning(); loadBackups(); loadTailscale(); loadDisplayPanels();
+  loadMode(); loadEngine(); loadPlayerEnabled(); loadUiRes(); loadUiScreens(); loadUiRefresh(); loadUiRotation(); loadPointer(); loadTimezone(); loadVuMeter(); loadVuStyle(); loadVuStore(false); loadNpAnimation(); loadAnimStore(false); loadSpectrumStyle(); loadAutoExpand(); loadChannel(); checkAll(); resumePlanIfRunning(); loadBackups(); loadTailscale(); loadDisplayPanels();
   timezonePoll = setInterval(pollTimezone, 10000);
   // Tell the global UpdateProgressOverlay (mounted in App.vue) that this page
   // owns the OTA modal while it's open, so the two never render on top of
@@ -3139,6 +3223,31 @@ function drvStartPoll() {
       </button>
     </div>
 
+    <!-- Spectrum analyser -->
+    <div class="card" v-if="open === 'spectrum'">
+      <p class="sub">{{ t('settings.spettro.help') }}</p>
+      <template v-if="vuMeter">
+        <p class="muted" style="margin: 0 0 12px;">{{ t('settings.animations.vuOnNote') }}</p>
+        <button class="secondary" @click="setVuMeter(false)">{{ t('settings.animations.turnOffVu') }}</button>
+      </template>
+      <template v-else>
+        <div class="vu-grid">
+          <button v-for="s in spectrumStyles" :key="s.id" type="button" class="vu-skin"
+                  :class="{ sel: spectrumChosen(s.id) }" @click="setSpectrumStyle(s.id)">
+            <span class="anim-preview" :style="{ background: spectrumBg(s.id) }">
+              <span class="sp-bars">
+                <span v-for="i in 9" :key="i" class="sp-bar" :style="spectrumBarStyle(s.id, i - 1)"></span>
+              </span>
+            </span>
+            <span class="vu-skin-name">
+              <span>{{ spectrumStyleName(s) }}</span>
+              <span v-if="spectrumChosen(s.id)" class="check">✓</span>
+            </span>
+          </button>
+        </div>
+      </template>
+    </div>
+
     <!-- Display mode -->
     <div class="card" v-if="open === 'display'">
       <p class="sub">{{ t('settings.display.currentLabel') }}: <span class="silver">{{ mode === 'headless' ? t('settings.display.headless') : t('settings.display.onscreen') }}</span></p>
@@ -3363,6 +3472,24 @@ function drvStartPoll() {
     </div>
 
     <!-- Account -->
+    <div class="card" v-if="open === 'privacy'">
+      <p class="sub">{{ t('analytics.intro') }}</p>
+      <div class="net between" style="margin-top: 12px;">
+        <div style="flex: 1; padding-right: 14px;">
+          <strong>{{ t('analytics.settingsOsmium') }}</strong>
+          <p class="muted" style="margin: 4px 0 0;">{{ t('analytics.osmiumHelp') }}</p>
+        </div>
+        <Toggle :modelValue="privacy.osmium" @update:modelValue="v => savePrivacy('osmium', v)" />
+      </div>
+      <div class="net between" style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 12px;">
+        <div style="flex: 1; padding-right: 14px;">
+          <strong>{{ t('analytics.settingsLyrion') }}</strong>
+          <p class="muted" style="margin: 4px 0 0;">{{ t('analytics.lyrionHelp') }}</p>
+        </div>
+        <Toggle :modelValue="privacy.lyrion" @update:modelValue="v => savePrivacy('lyrion', v)" />
+      </div>
+    </div>
+
     <div class="card" v-if="open === 'account'">
       <label>{{ t('settings.account.newUsername') }}</label><input v-model="acc.username" autocomplete="username" />
       <label>{{ t('settings.account.currentPassword') }}</label><input v-model="acc.current" type="password" autocomplete="current-password" />
@@ -3599,6 +3726,15 @@ function drvStartPoll() {
           <a :href="credits.lyrion.url" target="_blank" rel="noopener">lyrion.org</a> ·
           <a :href="credits.lyrion.source" target="_blank" rel="noopener">{{ t('settings.notices.sourceCode') }}</a>
         </p>
+
+        <div v-if="credits.contributors && credits.contributors.length" style="margin-top: 18px;">
+          <h3>{{ t('settings.notices.contributorsTitle') }}</h3>
+          <p class="muted">{{ t('settings.notices.contributorsIntro') }}</p>
+          <div v-for="c in credits.contributors" :key="c.name" class="net between">
+            <span>{{ c.name }}</span>
+            <span class="muted" style="margin-left: 12px; text-align: right;">{{ t('settings.notices.roles.' + c.work) }}</span>
+          </div>
+        </div>
 
         <div v-for="s in credits.notices" :key="s.section" style="margin-top: 18px;">
           <p class="sub">{{ s.section }}</p>

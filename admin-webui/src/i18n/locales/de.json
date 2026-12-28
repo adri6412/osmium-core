@@ -26,6 +26,19 @@
     "rebootConfirm": "Osmium jetzt neu starten? Die Wiedergabe stoppt und das Gerät ist in etwa einer Minute wieder erreichbar.",
     "shutdownConfirm": "Osmium jetzt ausschalten? Die Wiedergabe stoppt und das Gerät bleibt aus, bis du es wieder einschaltest."
   },
+  "analytics": {
+    "title": "Eine kurze Entscheidung zur Statistik",
+    "intro": "Dieses Update fügt optionale, anonyme Statistiken hinzu. Bitte wähle, ob du sie aktivieren möchtest — du kannst beide jederzeit in den Einstellungen ändern.",
+    "osmiumTitle": "Osmium-Nutzungsstatistik",
+    "osmiumHelp": "Ja zu sagen hilft dem Projekt, wesentliche anonyme Daten zu sammeln, um zu verstehen, wie es vorankommt: wie viele Geräte aktiv sind, mit welcher Version und auf welcher Art von Hardware. Gesendet werden eine zufällige ID (nicht mit dir oder deiner Hardware verknüpft), die Version und eine grobe Beschreibung des Geräts. Es werden keine personenbezogenen Daten, keine Musik und keine IP-Adresse gespeichert.",
+    "lyrionTitle": "Lyrion-Nutzungsstatistik",
+    "lyrionHelp": "Sendet einen anonymen Bericht an die Lyrion-Community (stats.lms-community.org): Version, Betriebssystem, aktive Plugins sowie Anzahl der Titel und Player. Keine personenbezogenen Daten, keine Titelnamen.",
+    "footer": "Du kannst beide jederzeit in den Einstellungen deaktivieren.",
+    "saveBtn": "Auswahl speichern",
+    "settingsTitle": "Anonyme Statistik",
+    "settingsOsmium": "Osmium-Nutzungsstatistik",
+    "settingsLyrion": "Lyrion-Nutzungsstatistik"
+  },
   "auth": {
     "loginTitle": "Anmelden",
     "loginSubtitle": "Verwaltungsoberfläche des Geräts.",
@@ -295,6 +308,10 @@
         "label": "Animationen",
         "desc": "Eine CD, ein CD-Wechsler, eine Schallplatte oder eine Musikkassette statt der VU-Meter"
       },
+      "spectrum": {
+        "label": "Spektrum",
+        "desc": "Ein Spektrum-Analysator statt der VU-Meter"
+      },
       "display": {
         "label": "Bildschirmmodus",
         "desc": "Oberfläche auf dem Bildschirm oder headless"
@@ -318,6 +335,10 @@
       "account": {
         "label": "Weboberflächen-Konto",
         "desc": "Benutzername und Passwort"
+      },
+      "privacy": {
+        "label": "Anonyme Statistik",
+        "desc": "Osmium- und Lyrion-Nutzungsstatistik"
       },
       "backup": {
         "label": "Backup und Wiederherstellung",
@@ -471,7 +492,16 @@
       "packagesMissing": "Die Paketliste dieses Images ist nicht verfügbar: Sie wird beim Bau des Images geschrieben.",
       "generated": "Liste beim Bau des Images geschrieben, am {date}. Jede Lizenz stammt aus der Copyright-Datei des Pakets.",
       "filter": "Nach Name oder Lizenz filtern",
-      "sourceOffer": "Die GPL- und LGPL-Komponenten sind unveränderte Binärdateien von Debian und der LMS-Community. Ihre Quellen liegen auf deb.debian.org (die oben angegebene Suite) und auf GitHub; ein vollständiges Quell-Archiv dieses Images kann unter info@osmiumsound.it angefragt werden."
+      "sourceOffer": "Die GPL- und LGPL-Komponenten sind unveränderte Binärdateien von Debian und der LMS-Community. Ihre Quellen liegen auf deb.debian.org (die oben angegebene Suite) und auf GitHub; ein vollständiges Quell-Archiv dieses Images kann unter info@osmiumsound.it angefragt werden.",
+      "contributorsTitle": "Mitwirkende",
+      "contributorsIntro": "Personen, die mit Code und/oder Assets zum Projekt beigetragen haben:",
+      "roles": {
+        "deTranslation": "Deutsche Übersetzung",
+        "frTranslation": "Französische Übersetzung",
+        "csTranslation": "Tschechische Übersetzung",
+        "vumeter": "VU-Meter",
+        "spectrum": "Spektrumanalysator"
+      }
     },
     "recommend": {
       "intro": "Alben, die dir gefallen könnten, ausgewählt nach dem, was du hörst. Sie werden ab und zu auf diesem Gerät berechnet, nie während du stöberst, und du findest sie unter Musik → Empfehlungen.",
@@ -1097,6 +1127,11 @@
       "removeConfirm": "Die Animation «{name}» vom Gerät entfernen? Du kannst sie später erneut herunterladen.",
       "storeFailed": "Der Animations-Store hat nicht geantwortet"
     },
+    "spettro": {
+      "help": "Wähle einen Look: Der Analysator erscheint, wenn die VU-Meter aus sind.",
+      "saved": "Spektrum-Stil gespeichert",
+      "failed": "Spektrum-Stil konnte nicht gespeichert werden"
+    },
     "display": {
       "currentLabel": "Aktuell",
       "panel": {
@@ -1255,6 +1290,9 @@
       "change": "Anmeldedaten ändern",
       "updated": "Passwort aktualisiert",
       "updateFailed": "Aktualisierung fehlgeschlagen"
+    },
+    "privacy": {
+      "saved": "Auswahl gespeichert"
     },
     "backup": {
       "hint": "Speichert die Gerätekonfiguration, die Einstellungen und Playlists von Lyrion, die WLAN-Netzwerke, die Freigaben und dieses Konto. Jedes Backup ist mit dem Backup-Passwort verschlüsselt.",

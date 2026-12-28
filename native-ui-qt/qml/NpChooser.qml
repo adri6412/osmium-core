@@ -10,7 +10,7 @@ import Hifi.Ui
 Item {
     id: root
     property real devScale: 1
-    property string mode: ""            // "" closed, "vu" the VU meter looks, "anim" the animations
+    property string mode: ""            // "" closed, "vu" the VU looks, "anim" the animations, "spectrum" the spectrum styles
     readonly property bool active: mode !== ""
     property var items: []              // [{id, label}]
     property bool loading: false
@@ -41,8 +41,18 @@ Item {
                 for (var i = 0; i < st.length; i++) out.push({ id: String(st[i].id), label: nameOf(st[i]) })
                 cb(out)
             })
+        } else if (m === "spectrum") {
+            // i nove stili dello spettro: una voce a sé, fuori dalle animazioni
+            Api.get(api("/spectrum_style"), function(ok, d) {
+                if (gen !== root.gen) return
+                if (!ok || !d) { cb(null); return }
+                var st = d.styles || [], out = []
+                for (var i = 0; i < st.length; i++) out.push({ id: String(st[i].id), label: nameOf(st[i]) })
+                cb(out)
+            })
         } else {
             // the built-in scenes first, then the seasonal and the store ones
+            // (the spectrum analyser is its own section — see mode "spectrum")
             var out = ["cd", "cdfront", "changer", "vinyl", "cassette"].map(function(k) { return { id: k, label: Tr.t("settings.animations." + k) } })
             Api.get(api("/nowplaying_animation"), function(ok, d) {
                 if (gen !== root.gen) return
@@ -74,12 +84,13 @@ Item {
         load(m, function(list) {
             if (!list || !list.length) return
             var cur = m === "vu" ? (Player.vuEnabled ? Player.vuStyle : "")
-                                 : (Player.vuEnabled ? "" : Player.npAnimation)
+                    : m === "spectrum" ? (!Player.vuEnabled && Player.npAnimation === "espectro" ? Player.spectrumStyle : "")
+                    : (Player.vuEnabled ? "" : Player.npAnimation)
             var i = -1
             for (var k = 0; k < list.length; k++) if (list[k].id === cur) i = k
             var nx = list[(i + 1) % list.length]
             root.choose(nx.id, m)
-            if (Ui.toast) Ui.toast.say(m === "vu" ? "vu-meter" : "disc-3", nx.label)
+            if (Ui.toast) Ui.toast.say(m === "vu" ? "vu-meter" : m === "spectrum" ? "audio-lines" : "disc-3", nx.label)
         })
     }
     property int gen: 0
@@ -94,6 +105,15 @@ Item {
             Api.post(api("/vu_style"), { style: id })
             Player.vuStyle = id
             Player.vuEnabled = true
+        } else if ((m || mode) === "spectrum") {
+            // lo spettro è l'animazione 'espectro' con lo stile scelto; i meter
+            // vanno spenti perché prende il loro posto, come le altre animazioni
+            if (Player.vuEnabled) Api.post(api("/vu_meter"), { enable: false })
+            Api.post(api("/nowplaying_animation"), { animation: "espectro" })
+            Api.post(api("/spectrum_style"), { style: id })
+            Player.npAnimation = "espectro"
+            Player.spectrumStyle = id
+            Player.vuEnabled = false
         } else {
             // the animation, and the meters off: it takes their place
             if (Player.vuEnabled) Api.post(api("/vu_meter"), { enable: false })
@@ -141,12 +161,12 @@ Item {
             readonly property real cw: (width - (card.cols - 1) * card.gap) / card.cols
 
             Text {
-                text: Tr.t(root.mode === "vu" ? "player.chooser.vuTitle" : "player.chooser.animTitle")
+                text: Tr.t(root.mode === "vu" ? "player.chooser.vuTitle" : root.mode === "spectrum" ? "player.chooser.spectrumTitle" : "player.chooser.animTitle")
                 color: Theme.white; font.family: Theme.font; font.pixelSize: 18; font.bold: true; height: 28; verticalAlignment: Text.AlignVCenter
             }
             Text {
                 anchors.right: parent.right; y: 4
-                text: Tr.t(root.mode === "vu" ? "player.chooser.vuHint" : "player.chooser.animHint")
+                text: Tr.t(root.mode === "vu" ? "player.chooser.vuHint" : root.mode === "spectrum" ? "player.chooser.spectrumHint" : "player.chooser.animHint")
                 color: Theme.silverA(0.5); font.family: Theme.font; font.pixelSize: 12
                 width: Math.min(implicitWidth, parent.width - 220); elide: Text.ElideRight
             }
@@ -184,7 +204,8 @@ Item {
                                 required property var modelData
                                 required property int index
                                 readonly property bool sel: root.mode === "vu" ? (Player.vuEnabled && Player.vuStyle === modelData.id)
-                                                                              : (!Player.vuEnabled && Player.npAnimation === modelData.id)
+                                                          : root.mode === "spectrum" ? (!Player.vuEnabled && Player.npAnimation === "espectro" && Player.spectrumStyle === modelData.id)
+                                                          : (!Player.vuEnabled && Player.npAnimation === modelData.id)
                                 x: (index % card.cols) * (content.cw + card.gap)
                                 y: Math.floor(index / card.cols) * (gridBox.cardH + card.gap)
                                 width: content.cw; height: gridBox.cardH
@@ -205,12 +226,13 @@ Item {
                                             devScale: root.devScale
                                         }
                                         Rectangle {
-                                            visible: root.mode === "anim"
+                                            visible: root.mode === "anim" || root.mode === "spectrum"
                                             anchors.fill: parent; radius: 6
                                             color: Theme.blackA(0.3); clip: true
                                             NpAnimation {
                                                 anchors.fill: parent
-                                                kind: root.mode === "anim" ? cell.modelData.id : ""
+                                                kind: root.mode === "anim" ? cell.modelData.id : root.mode === "spectrum" ? "espectro" : ""
+                                                forceStyle: root.mode === "spectrum" ? cell.index : -1
                                                 live: false
                                                 active: false
                                                 devScale: root.devScale
