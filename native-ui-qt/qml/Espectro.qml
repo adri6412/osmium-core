@@ -309,6 +309,22 @@ Item {
                 }
             }
         }
+        Repeater {      // linhas de dB speculari: meta' di sotto (canale R), solo espelho
+            model: plot.espelho ? 7 : 0
+            Item {
+                required property int index
+                width: plot.width; y: plot.chao + index * plot.alt / 6
+                // il centro (index 0 = -60) e' gia' la riga bianca e la scala di sopra
+                Rectangle { visible: index !== 0; width: parent.width; height: 1
+                            color: index === 6 ? "#ff4468" : "#5fa8ff"; opacity: index === 6 ? 0.8 : 0.16 }
+                Text {
+                    anchors.right: parent.left; anchors.rightMargin: 9 * root.s; anchors.verticalCenter: parent.top
+                    visible: index % 2 === 0 && index !== 0
+                    text: index === 6 ? "0 dB" : "−" + (60 - index * 10)
+                    color: index === 6 ? "#ff6d88" : "#9cc4ee"; font.pixelSize: Math.max(7, 14 * root.s)
+                }
+            }
+        }
         Repeater {      // linhas de frequencia
             model: root.tela ? [] : [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
             Item {
@@ -379,6 +395,17 @@ Item {
             }
         }
         Rectangle { visible: !root.tela; y: plot.chao - 1; width: parent.width; height: Math.max(1, 2 * root.s); color: "#e8f6ff"; opacity: 0.85 }
+        // specchio: dice quale meta' e' quale canale (sopra = L, sotto = R)
+        Text {
+            visible: plot.espelho; x: 8 * root.s; y: 4 * root.s
+            text: "L"; color: root.e.topo; opacity: 0.85; font.bold: true
+            font.pixelSize: Math.max(11, 20 * root.s); font.letterSpacing: 2 * root.s
+        }
+        Text {
+            visible: plot.espelho; x: 8 * root.s; y: plot.height - height - 4 * root.s
+            text: "R"; color: root.e.topo; opacity: 0.85; font.bold: true
+            font.pixelSize: Math.max(11, 20 * root.s); font.letterSpacing: 2 * root.s
+        }
     }
 
     // ── estilos em Canvas ─────────────────────────────────────────────────
@@ -434,9 +461,9 @@ Item {
                 ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
                 ctx.strokeStyle = "rgba(120,170,255,0.38)"; ctx.lineWidth = Math.max(1, 2 * s)
                 ctx.beginPath(); ctx.roundedRect(a.x - 18 * s, 22 * s, a.w + 36 * s, a.h + 46 * s, 14 * s, 14 * s); ctx.stroke()
-                rotulos(ctx, a, s, a.y + a.h + 24 * s, "rgba(190,215,255,0.8)")
+                rotulos(ctx, a, s, a.y + a.h + 32 * s, "rgba(190,215,255,0.8)")
                 ctx.fillStyle = "rgba(190,215,255,0.8)"
-                ctx.fillText("L", 36 * s, a.y + a.h + 24 * s); ctx.fillText("R", w - 36 * s, a.y + a.h + 24 * s)
+                ctx.fillText("L", 36 * s, a.y + a.h + 32 * s); ctx.fillText("R", w - 36 * s, a.y + a.h + 32 * s)
             } else if (modo === "pontos") {
                 g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#151a28"); g.addColorStop(1, "#2a3043")
                 ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
@@ -614,7 +641,10 @@ Item {
     Faixa { id: barraR; nome: "R"; y: root.height - 34 * root.s }
 
     Text {
-        anchors.horizontalCenter: parent.horizontalCenter; y: 19 * root.s
+        anchors.horizontalCenter: parent.horizontalCenter
+        // in "estrelas" la cornice parte piu' in alto: titolo un filo piu' giu'
+        // cosi' non finisce proprio sulla riga della cornice (idem la scala).
+        y: (root.e.modo === "estrelas" ? 30 : 19) * root.s
         // la targhetta col nome stile serve solo nella scena a ciclo (per sapere
         // su quale stile si e' arrivati); nelle scene fisse e' superflua.
         visible: root.fixedStyle < 0
