@@ -6290,15 +6290,16 @@ SPECTRUM_STYLE_FILE = '/etc/hifi-player/spectrum-style'
 SPECTRUM_STYLE_DEFAULT = 'neon'
 SPECTRUM_STYLES = ('neon', 'fogo', 'espelho', 'arco', 'prata', 'estrelas', 'montanha', 'pontos', 'capsulas')
 SPECTRUM_STYLE_NAMES = {
+    # Nomi originali (portoghesi), identici in ogni lingua: non si traducono.
     'neon':     {'en': 'Neon',     'it': 'Neon'},
-    'fogo':     {'en': 'Fire',     'it': 'Fuoco'},
-    'espelho':  {'en': 'Mirror',   'it': 'Specchio'},
-    'arco':     {'en': 'Rainbow',  'it': 'Arcobaleno'},
-    'prata':    {'en': 'Silver',   'it': 'Argento'},
-    'estrelas': {'en': 'Stars',    'it': 'Stelle'},
-    'montanha': {'en': 'Mountain', 'it': 'Montagna'},
-    'pontos':   {'en': 'Dots',     'it': 'Punti'},
-    'capsulas': {'en': 'Capsules', 'it': 'Capsule'},
+    'fogo':     {'en': 'Fogo',     'it': 'Fogo'},
+    'espelho':  {'en': 'Espelho',  'it': 'Espelho'},
+    'arco':     {'en': 'Arco',     'it': 'Arco'},
+    'prata':    {'en': 'Prata',    'it': 'Prata'},
+    'estrelas': {'en': 'Estrelas', 'it': 'Estrelas'},
+    'montanha': {'en': 'Montanha', 'it': 'Montanha'},
+    'pontos':   {'en': 'Pontos',   'it': 'Pontos'},
+    'capsulas': {'en': 'Capsulas', 'it': 'Capsulas'},
 }
 # the retired per-style scene ids (spectrum-<x>, English suffixes) -> the style
 # they named, so a unit that had one selected carries that look over.
