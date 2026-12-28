@@ -3727,6 +3727,15 @@ function drvStartPoll() {
           <a :href="credits.lyrion.source" target="_blank" rel="noopener">{{ t('settings.notices.sourceCode') }}</a>
         </p>
 
+        <div v-if="credits.contributors && credits.contributors.length" style="margin-top: 18px;">
+          <h3>{{ t('settings.notices.contributorsTitle') }}</h3>
+          <p class="muted">{{ t('settings.notices.contributorsIntro') }}</p>
+          <div v-for="c in credits.contributors" :key="c.name" class="net between">
+            <span>{{ c.name }}</span>
+            <span class="muted" style="margin-left: 12px; text-align: right;">{{ t('settings.notices.roles.' + c.work) }}</span>
+          </div>
+        </div>
+
         <div v-for="s in credits.notices" :key="s.section" style="margin-top: 18px;">
           <p class="sub">{{ s.section }}</p>
           <div v-for="e in s.entries" :key="e.name" class="net between">

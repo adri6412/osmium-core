@@ -493,7 +493,16 @@
       "packagesMissing": "L'elenco dei pacchetti di questa immagine non è disponibile: viene scritto quando l'immagine viene costruita.",
       "generated": "Elenco scritto alla costruzione dell'immagine, il {date}. Ogni licenza viene dal file copyright del pacchetto.",
       "filter": "Filtra per nome o licenza",
-      "sourceOffer": "I componenti GPL e LGPL sono binari non modificati di Debian e della LMS-Community. I loro sorgenti sono su deb.debian.org (la suite indicata sopra) e su GitHub; un archivio completo dei sorgenti di questa immagine si può richiedere a info@osmiumsound.it."
+      "sourceOffer": "I componenti GPL e LGPL sono binari non modificati di Debian e della LMS-Community. I loro sorgenti sono su deb.debian.org (la suite indicata sopra) e su GitHub; un archivio completo dei sorgenti di questa immagine si può richiedere a info@osmiumsound.it.",
+      "contributorsTitle": "Collaboratori",
+      "contributorsIntro": "Chi ha contribuito al progetto con codice e/o asset:",
+      "roles": {
+        "deTranslation": "Traduzione tedesca",
+        "frTranslation": "Traduzione francese",
+        "csTranslation": "Traduzione ceca",
+        "vumeter": "VU meter",
+        "spectrum": "Analizzatore di spettro"
+      }
     },
     "recommend": {
       "intro": "Album che potrebbero piacerti, scelti in base a quello che ascolti. Vengono calcolati su questo apparecchio ogni tanto, mai mentre sfogli, e li trovi in Musica → Consigliati.",

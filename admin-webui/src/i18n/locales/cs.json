@@ -493,7 +493,16 @@
       "packagesMissing": "Seznam balíčků tohoto obrazu není k dispozici; vytváří se při sestavení obrazu.",
       "generated": "Seznam vytvořený při sestavení obrazu dne {date}. Licence každého balíčku pochází z jeho vlastního souboru s informacemi o autorských právech.",
       "filter": "Filtrovat podle názvu nebo licence",
-      "sourceOffer": "Komponenty pod licencemi GPL a LGPL jsou neupravené binární soubory z Debianu a LMS-Community. Jejich zdrojový kód je na deb.debian.org (ve výše uvedené verzi Debianu) a na GitHubu; úplný archiv zdrojových kódů odpovídající tomuto obrazu lze vyžádat na info@osmiumsound.it."
+      "sourceOffer": "Komponenty pod licencemi GPL a LGPL jsou neupravené binární soubory z Debianu a LMS-Community. Jejich zdrojový kód je na deb.debian.org (ve výše uvedené verzi Debianu) a na GitHubu; úplný archiv zdrojových kódů odpovídající tomuto obrazu lze vyžádat na info@osmiumsound.it.",
+      "contributorsTitle": "Přispěvatelé",
+      "contributorsIntro": "Lidé, kteří projektu přispěli kódem a/nebo podklady:",
+      "roles": {
+        "deTranslation": "Německý překlad",
+        "frTranslation": "Francouzský překlad",
+        "csTranslation": "Český překlad",
+        "vumeter": "VU metry",
+        "spectrum": "Analyzátor spektra"
+      }
     },
     "recommend": {
       "intro": "Alba, která by se vám mohla líbit, vybraná podle toho, co posloucháte. Doporučení se průběžně počítají přímo v tomto zařízení, nikdy během procházení knihovny, a zobrazují se v části Hudba → Doporučená.",

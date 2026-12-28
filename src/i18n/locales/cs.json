@@ -1262,7 +1262,16 @@
       "projectNote": "Vlastní kód projektu je zveřejněn pod licencí GNU AGPL-3.0-only; komerční licence jsou k dispozici na info@osmiumsound.it. Zdrojový kód: github.com/adri6412/osmium-sound",
       "lyrionNote": "Nezávislý projekt, který není spojen s Osmium Sound. Instalace pochází z oficiálního serveru LMS-Community; zdrojový kód: github.com/LMS-Community/slimserver",
       "debianCount": "Počet balíčků Debian v tomto obrazu: {n}. Úplný seznam včetně licencí najdete ve webové správě v Nastavení → Licence a kredity.",
-      "debianMissing": "Seznam balíčků tohoto obrazu není k dispozici."
+      "debianMissing": "Seznam balíčků tohoto obrazu není k dispozici.",
+      "contributorsTitle": "Přispěvatelé",
+      "contributorsIntro": "Lidé, kteří projektu přispěli kódem a/nebo podklady:",
+      "roles": {
+        "deTranslation": "Německý překlad",
+        "frTranslation": "Francouzský překlad",
+        "csTranslation": "Český překlad",
+        "vumeter": "VU metry",
+        "spectrum": "Analyzátor spektra"
+      }
     },
     "cdRip": {
       "ripNow": "Ripovat CD",

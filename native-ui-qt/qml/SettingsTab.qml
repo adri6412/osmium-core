@@ -2849,6 +2849,17 @@ Item {
         pr.extra = Tr.t("settings.thirdPartyNotices.projectNote")
         var lr = info(String(ly.name || "Lyrion Music Server"), String(ly.license || "GPL-2.0+")); lr.mono = true; lr.hh = 64; lr.tone = "tp"
         lr.extra = (ly.version ? String(ly.version) + " — " : "") + Tr.t("settings.thirdPartyNotices.lyrionNote")
+        // chi ha contribuito al progetto con codice e/o asset (dalla API /credits)
+        var contrib = c.contributors || []
+        if (contrib.length) {
+            var ch = labelText(Tr.t("settings.thirdPartyNotices.contributorsTitle"), 12); ch.dim = true
+            helpText(Tr.t("settings.thirdPartyNotices.contributorsIntro"), 12)
+            for (var ci = 0; ci < contrib.length; ci++) {
+                var co = contrib[ci]
+                var cr = info(String(co.name || ""), Tr.t("settings.thirdPartyNotices.roles." + String(co.work || "")))
+                cr.mono = true; cr.hh = 44; cr.tone = "tp"
+            }
+        }
         if (c.packages_available) helpText(Tr.tf("settings.thirdPartyNotices.debianCount", "n", String((c.packages || []).length)), 12)
         else if (credits) helpText(Tr.t("settings.thirdPartyNotices.debianMissing"), 12)
         for (var i = 0; i < thirdParty.length; i++) {

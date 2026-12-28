@@ -12099,6 +12099,15 @@ def get_credits():
             'url': 'https://lyrion.org',
             'source': 'https://github.com/LMS-Community/slimserver',
         },
+        # People who contributed code and/or assets. `work` is an i18n key under
+        # settings.notices.roles.* so each UI shows it in the current language.
+        'contributors': [
+            {'name': 'Jörn Hermann', 'work': 'deTranslation'},
+            {'name': 'Bbertatum', 'work': 'frTranslation'},
+            {'name': 'Alessandro Capitani', 'work': 'vumeter'},
+            {'name': 'Patrik Neuwirt', 'work': 'csTranslation'},
+            {'name': 'Roger Nascimiento', 'work': 'spectrum'},
+        ],
         'notices': notices if isinstance(notices, list) else [],
         'packages': packages if isinstance(packages, list) else [],
         'packages_available': isinstance(packages, list),

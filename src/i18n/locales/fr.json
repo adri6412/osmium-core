@@ -1259,7 +1259,16 @@
       "projectNote": "Le code du projet lui-même est publié sous GNU AGPL-3.0-only ; des licences commerciales sont disponibles auprès de info@osmiumsound.it. Source : github.com/adri6412/osmium-sound",
       "lyrionNote": "Projet indépendant, sans affiliation avec Osmium Sound. Installé depuis le serveur officiel LMS-Community ; source : github.com/LMS-Community/slimserver",
       "debianCount": "Paquets Debian dans cette image : {n}. La liste complète avec chaque licence se trouve dans l'administration web, Réglages → Licences et crédits.",
-      "debianMissing": "La liste des paquets de cette image n'est pas disponible."
+      "debianMissing": "La liste des paquets de cette image n'est pas disponible.",
+      "contributorsTitle": "Contributeurs",
+      "contributorsIntro": "Les personnes ayant contribué au projet par du code et/ou des ressources :",
+      "roles": {
+        "deTranslation": "Traduction allemande",
+        "frTranslation": "Traduction française",
+        "csTranslation": "Traduction tchèque",
+        "vumeter": "VU-mètres",
+        "spectrum": "Analyseur de spectre"
+      }
     },
     "cdRip": {
       "ripNow": "Ripper le CD",
