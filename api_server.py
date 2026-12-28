@@ -6162,18 +6162,21 @@ def set_vu_style(style):
 # ──────────────────────────────────────────────────────────────────
 NOWPLAYING_ANIMATION_FILE = '/etc/hifi-player/nowplaying-animation'
 # the scenes the interface ships; the animation store adds more (below).
-# The single cycling "espectro" scene (one entry, tap to cycle nine styles)
-# became nine separate fixed scenes, each a style of its own; see the legacy
-# map below for installs that still point at the old id.
-NOWPLAYING_ANIMATION_BUILTIN = ('none', 'cd', 'cdfront', 'changer', 'vinyl', 'cassette',
-                                'spectrum-neon', 'spectrum-fire', 'spectrum-mirror', 'spectrum-rainbow',
-                                'spectrum-silver', 'spectrum-stars', 'spectrum-mountain', 'spectrum-dots',
-                                'spectrum-capsules')
+# The spectrum analyser is ONE animation, 'espectro'; its nine looks are a
+# separate device setting (SPECTRUM_STYLE_* below), chosen from the dedicated
+# "Spectrum" button/section, not from the animations list. For a while each look
+# shipped as its own scene ('spectrum-neon' ... 'spectrum-capsules'); those ids
+# are retired and map back to 'espectro' (the look they named is recovered by
+# get_spectrum_style(), so an existing selection carries over).
+NOWPLAYING_ANIMATION_BUILTIN = ('none', 'cd', 'cdfront', 'changer', 'vinyl', 'cassette', 'espectro')
 NOWPLAYING_ANIMATION_CHOICES = NOWPLAYING_ANIMATION_BUILTIN
 NOWPLAYING_ANIMATION_DEFAULT = 'none'
-# retired ids mapped to the scene that replaces them, applied when reading the
-# stored choice: 'espectro' (the old cycling scene) opens the first style, Neon.
-NOWPLAYING_ANIMATION_LEGACY = {'espectro': 'spectrum-neon'}
+# retired per-style spectrum scene ids, each mapped back to the single 'espectro'
+# visual when reading the stored choice.
+_SPECTRUM_SCENE_IDS = ('spectrum-neon', 'spectrum-fire', 'spectrum-mirror', 'spectrum-rainbow',
+                       'spectrum-silver', 'spectrum-stars', 'spectrum-mountain', 'spectrum-dots',
+                       'spectrum-capsules')
+NOWPLAYING_ANIMATION_LEGACY = {sid: 'espectro' for sid in _SPECTRUM_SCENE_IDS}
 
 
 # Seasonal scenes: shipped with the interface like the built-in ones, but
@@ -6271,6 +6274,84 @@ def set_nowplaying_animation(animation):
         return {'success': False, 'animation': get_nowplaying_animation()['animation'],
                 'code': 'prefs.saveFailed', 'message': _t('prefs.saveFailed', _lang())}
     return {'success': True, 'animation': animation}
+
+
+# ──────────────────────────────────────────────────────────────────
+#  Spectrum style: the 'espectro' analyser draws ONE of nine looks. Which one
+#  is a device-wide setting (like the clock style below), so the kiosk and the
+#  web admin agree on it and it survives reboots and the A/B image updates.
+#  The ids and their order match the `estilos` array in
+#  native-ui-qt/qml/Espectro.qml. ABSENT or unknown content means the default
+#  ('neon'); for a unit that had one of the retired per-style spectrum scenes
+#  selected (spectrum-<x>), the look is recovered from that choice the first
+#  time this is read, so the selection carries over with no write.
+# ──────────────────────────────────────────────────────────────────
+SPECTRUM_STYLE_FILE = '/etc/hifi-player/spectrum-style'
+SPECTRUM_STYLE_DEFAULT = 'neon'
+SPECTRUM_STYLES = ('neon', 'fogo', 'espelho', 'arco', 'prata', 'estrelas', 'montanha', 'pontos', 'capsulas')
+SPECTRUM_STYLE_NAMES = {
+    'neon':     {'en': 'Neon',     'it': 'Neon'},
+    'fogo':     {'en': 'Fire',     'it': 'Fuoco'},
+    'espelho':  {'en': 'Mirror',   'it': 'Specchio'},
+    'arco':     {'en': 'Rainbow',  'it': 'Arcobaleno'},
+    'prata':    {'en': 'Silver',   'it': 'Argento'},
+    'estrelas': {'en': 'Stars',    'it': 'Stelle'},
+    'montanha': {'en': 'Mountain', 'it': 'Montagna'},
+    'pontos':   {'en': 'Dots',     'it': 'Punti'},
+    'capsulas': {'en': 'Capsules', 'it': 'Capsule'},
+}
+# the retired per-style scene ids (spectrum-<x>, English suffixes) -> the style
+# they named, so a unit that had one selected carries that look over.
+_SPECTRUM_SCENE_TO_STYLE = dict(zip(_SPECTRUM_SCENE_IDS, SPECTRUM_STYLES))
+_I18N_MESSAGES.setdefault('prefs.spectrumStyleUnknown',
+                          {'en': 'That spectrum style is not available',
+                           'it': 'Questo stile dello spettro non è disponibile'})
+
+
+def spectrum_styles_list():
+    """[{id, name:{en,it}}] of the nine looks, in their declared order."""
+    return [{'id': s, 'name': dict(SPECTRUM_STYLE_NAMES[s])} for s in SPECTRUM_STYLES]
+
+
+def get_spectrum_style():
+    """Return { style, styles }. When no style has been saved yet, fall back to
+    the look named by a retired 'spectrum-<x>' animation choice, so a unit that
+    had one of the old per-style spectrum scenes selected keeps that look."""
+    style = ''
+    try:
+        with open(SPECTRUM_STYLE_FILE) as f:
+            style = f.read(32).strip()
+    except Exception:
+        pass
+    if style not in SPECTRUM_STYLES:
+        style = SPECTRUM_STYLE_DEFAULT
+        try:
+            with open(NOWPLAYING_ANIMATION_FILE) as f:
+                raw = f.read(64).strip()
+            if raw in _SPECTRUM_SCENE_TO_STYLE:
+                style = _SPECTRUM_SCENE_TO_STYLE[raw]
+        except Exception:
+            pass
+    return {'style': style, 'styles': spectrum_styles_list()}
+
+
+def set_spectrum_style(style):
+    """Persist the spectrum look. Only one of the nine built-in ids is accepted."""
+    style = str(style or '').strip()
+    if style not in SPECTRUM_STYLES:
+        return {'success': False, 'style': get_spectrum_style()['style'],
+                'code': 'prefs.spectrumStyleUnknown', 'message': _t('prefs.spectrumStyleUnknown', _lang())}
+    try:
+        os.makedirs(os.path.dirname(SPECTRUM_STYLE_FILE), exist_ok=True)
+        tmp = SPECTRUM_STYLE_FILE + '.tmp'
+        with open(tmp, 'w') as f:
+            f.write(style + '\n')
+        os.replace(tmp, SPECTRUM_STYLE_FILE)
+    except Exception:
+        log.exception("set_spectrum_style: persist failed")
+        return {'success': False, 'style': get_spectrum_style()['style'],
+                'code': 'prefs.saveFailed', 'message': _t('prefs.saveFailed', _lang())}
+    return {'success': True, 'style': style}
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -12450,6 +12531,18 @@ def api_set_nowplaying_animation():
     if result['success']:
         return jsonify(result)
     return jsonify(result), (400 if result.get('code') == 'prefs.animationUnknown' else 500)
+
+@app.route('/spectrum_style', methods=['GET'])
+def api_spectrum_style():
+    return jsonify(get_spectrum_style())
+
+@app.route('/spectrum_style', methods=['POST'])
+def api_set_spectrum_style():
+    data = request.get_json(silent=True)
+    result = set_spectrum_style(data.get('style') if isinstance(data, dict) else None)
+    if result['success']:
+        return jsonify(result)
+    return jsonify(result), (400 if result.get('code') == 'prefs.spectrumStyleUnknown' else 500)
 
 @app.route('/clock_style', methods=['GET'])
 def api_clock_style():

@@ -118,6 +118,16 @@ VU_STORE_DIR = os.environ.get('HIFI_VU_STORE_DIR', '/var/lib/hifi-player/vu-skin
 _VU_SKIN_ID_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,40}$')
 _VU_SKIN_FILE_RE = re.compile(r'^[a-z0-9][a-z0-9._-]*\.(png|jpg|json)$')
 
+# Now Playing animations downloaded from the store live here (api_server's
+# ANIM_STORE_DIR). Same story as the VU skins above: the /np pack carries only
+# the built-in scenes, so the page pulls the store scenes over /device/anim-store
+# into its WASM file system where NpAnimation.qml reads them (Sys.animStore →
+# this same default path). A scene folder is flat: anim.json, its .qml and its
+# images (anim-store/README.md).
+ANIM_STORE_DIR = os.environ.get('HIFI_ANIM_STORE_DIR', '/var/lib/hifi-player/anim-scenes')
+_ANIM_SCENE_ID_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,40}$')
+_ANIM_SCENE_FILE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*\.(qml|png|jpg|jpeg|json)$')
+
 # A manifest file needs its own type for the browser to accept it (the stdlib
 # does not know .webmanifest), so /np/manifest.webmanifest serves correctly.
 mimetypes.add_type('application/manifest+json', '.webmanifest')
@@ -1302,6 +1312,8 @@ _AUTH_ROUTES = {
     ('/api/system/vu_style', 'POST'): '/vu_style',
     ('/api/system/nowplaying_animation', 'GET'): '/nowplaying_animation',
     ('/api/system/nowplaying_animation', 'POST'): '/nowplaying_animation',
+    ('/api/system/spectrum_style', 'GET'): '/spectrum_style',
+    ('/api/system/spectrum_style', 'POST'): '/spectrum_style',
     ('/api/system/vu_store', 'GET'): '/vu_store',
     ('/api/system/vu_store/check', 'POST'): '/vu_store/check',
     ('/api/system/vu_store/install', 'POST'): '/vu_store/install',
@@ -3178,6 +3190,43 @@ def device_vu_skin_file(sid, fname):
     if not _VU_SKIN_ID_RE.match(sid) or not _VU_SKIN_FILE_RE.match(fname):
         return jsonify({'success': False, 'message': 'bad skin path'}), 404
     d = os.path.join(VU_STORE_DIR, sid)
+    if not os.path.isfile(os.path.join(d, fname)):
+        return jsonify({'success': False, 'message': 'not found'}), 404
+    return send_from_directory(d, fname)
+
+
+@app.route('/device/anim-store', methods=['GET'])
+def device_anim_store_manifest():
+    denied = _require_session()
+    if denied:
+        return denied
+    out = {}
+    try:
+        for sid in sorted(os.listdir(ANIM_STORE_DIR)):
+            if not _ANIM_SCENE_ID_RE.match(sid):
+                continue
+            d = os.path.join(ANIM_STORE_DIR, sid)
+            if not os.path.isdir(d) or not os.path.isfile(os.path.join(d, 'anim.json')):
+                continue
+            files = sorted(f for f in os.listdir(d)
+                           if _ANIM_SCENE_FILE_RE.match(f) and os.path.isfile(os.path.join(d, f)))
+            if files:
+                out[sid] = files
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        print(f'[webui] anim-store manifest failed: {e}')
+    return jsonify(out)
+
+
+@app.route('/device/anim-store/<sid>/<fname>', methods=['GET'])
+def device_anim_store_file(sid, fname):
+    denied = _require_session()
+    if denied:
+        return denied
+    if not _ANIM_SCENE_ID_RE.match(sid) or not _ANIM_SCENE_FILE_RE.match(fname):
+        return jsonify({'success': False, 'message': 'bad scene path'}), 404
+    d = os.path.join(ANIM_STORE_DIR, sid)
     if not os.path.isfile(os.path.join(d, fname)):
         return jsonify({'success': False, 'message': 'not found'}), 404
     return send_from_directory(d, fname)

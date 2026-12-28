@@ -459,6 +459,8 @@
       "vuHint": "Pick a look: the meters come on",
       "animTitle": "Animations",
       "animHint": "Pick one: it takes the meters' place",
+      "spectrumTitle": "Spectrum",
+      "spectrumHint": "Pick a look: the analyser comes on",
       "loadError": "The list did not arrive"
     },
     "view": {
@@ -708,6 +710,7 @@
       "playback": "Playback",
       "vuMeters": "VU Meters",
       "animations": "Animations",
+      "spettro": "Spectrum",
       "clock": "Clock",
       "library": "Library",
       "dsp": "DSP / Equalizer",
@@ -800,6 +803,9 @@
       "storeEmpty": "There are no other animations to download at the moment.",
       "storeCheck": "Check again",
       "removeConfirm": "Remove the animation “{name}” from this device? You can download it again later."
+    },
+    "spettro": {
+      "help": "Instead of the VU meters, the Now Playing screen can show a spectrum analyser that moves with the music. Pick one of nine looks."
     },
     "clock": {
       "help": "The full-screen clock that appears after a minute of quiet, or when you raise it from Now Playing. Choose how it looks.",

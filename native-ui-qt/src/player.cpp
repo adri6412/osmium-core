@@ -668,6 +668,11 @@ void Player::pollSettings() {
         m_npAnimation = v;
         emit settingsChanged();
     }, 3000);
+    a->request("GET", a->apiBase() + "/spectrum_style", {}, [this](bool ok, const QVariant &d, int) {
+        if (!ok || d.typeId() != QMetaType::QVariantMap) return;
+        const QString v = d.toMap().value("style").toString();
+        if (!v.isEmpty() && v != m_spectrumStyle) { m_spectrumStyle = v; emit settingsChanged(); }
+    }, 3000);
 }
 void Player::refreshSettings() { pollSettings(); }
 
@@ -689,6 +694,14 @@ void Player::setVuStyle(const QString &style) {
 void Player::setNpAnimation(const QString &kind) {
     if (!isNpAnimation(kind) || m_npAnimation == kind) return;
     m_npAnimation = kind;
+    emit settingsChanged();
+}
+
+// Same optimistic pattern: the spectrum scene changes look right away, the
+// next poll confirms what the api_server actually stored.
+void Player::setSpectrumStyle(const QString &style) {
+    if (style.isEmpty() || m_spectrumStyle == style) return;
+    m_spectrumStyle = style;
     emit settingsChanged();
 }
 

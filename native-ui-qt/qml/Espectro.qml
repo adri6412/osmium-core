@@ -35,22 +35,33 @@ Item {
     // le bande dello spettro: 16 valori 0..100 (gravi->acuti), [] quando non
     // ce ne sono (fermo / Bluetooth). Alimentata da NpAnimation (Vu.spectrum).
     property var spectrum: []
-    // quando >= 0, la scena e' una delle nove animazioni "Spettro ·" fisse: usa
-    // quello stile e basta (niente tap per ciclare, niente persistenza). Quando
-    // -1 (uso legacy "espectro"), cicla i nove stili col tocco e li ricorda.
+    // quando >= 0, la scena usa quello stile e basta: niente persistenza, niente
+    // tap per ciclare. Serve alle anteprime del selettore (una card per stile).
     property int fixedStyle: -1
+    // lo stile scelto, condiviso col server (SPECTRUM_STYLES) e con
+    // Player.spectrumStyle; vuoto => ripiego sul vecchio file locale. In scena
+    // (live, fixedStyle<0) il tocco cicla gli stili e li salva via `action`,
+    // che NpAnimation inoltra a /spectrum_style e a Player.spectrumStyle.
+    property string styleId: ""
+    signal action(string name, string value)
 
+    // `id` is the stable style id shared with the server (SPECTRUM_STYLES in
+    // api_server.py) and with Player.spectrumStyle; the order must match.
     readonly property var estilos: [
-        { nome: "NEON",     n: 32, vao: 0.26, topo: "#7ffcff", base: "#0a8fd0", pico: "#ffffff", modo: "lr" },
-        { nome: "FOGO",     n: 64, vao: 0.22, topo: "#ffb02e", base: "#e0122a", pico: "#3dffa8", modo: "reflexo" },
-        { nome: "ESPELHO",  n: 48, vao: 0.28, topo: "#b8fff0", base: "#12d8a4", pico: "#2bff9a", modo: "espelho" },
-        { nome: "ARCO-ÍRIS", n: 96, vao: 0.0, topo: "",        base: "",        pico: "#ff4d6d", modo: "arco" },
-        { nome: "PRATA",    n: 20, vao: 0.24, topo: "#ffffff", base: "#8fb4d8", pico: "#ff3b4e", modo: "reflexo" },
-        { nome: "ESTRELAS", n: 40, modo: "estrelas" },
-        { nome: "MONTANHA", n: 64, modo: "montanha" },
-        { nome: "PONTOS",   n: 48, modo: "pontos" },
-        { nome: "CÁPSULAS", n: 44, modo: "capsulas" }
+        { id: "neon",     nome: "NEON",     n: 32, vao: 0.26, topo: "#7ffcff", base: "#0a8fd0", pico: "#ffffff", modo: "lr" },
+        { id: "fogo",     nome: "FOGO",     n: 64, vao: 0.22, topo: "#ffb02e", base: "#e0122a", pico: "#3dffa8", modo: "reflexo" },
+        { id: "espelho",  nome: "ESPELHO",  n: 48, vao: 0.28, topo: "#b8fff0", base: "#12d8a4", pico: "#2bff9a", modo: "espelho" },
+        { id: "arco",     nome: "ARCO-ÍRIS", n: 96, vao: 0.0, topo: "",        base: "",        pico: "#ff4d6d", modo: "arco" },
+        { id: "prata",    nome: "PRATA",    n: 20, vao: 0.24, topo: "#ffffff", base: "#8fb4d8", pico: "#ff3b4e", modo: "reflexo" },
+        { id: "estrelas", nome: "ESTRELAS", n: 40, modo: "estrelas" },
+        { id: "montanha", nome: "MONTANHA", n: 64, modo: "montanha" },
+        { id: "pontos",   nome: "PONTOS",   n: 48, modo: "pontos" },
+        { id: "capsulas", nome: "CÁPSULAS", n: 44, modo: "capsulas" }
     ]
+    function indexOfStyle(sid) {
+        for (var i = 0; i < estilos.length; i++) if (estilos[i].id === sid) return i
+        return -1
+    }
     readonly property bool tela: ["estrelas", "montanha", "pontos", "capsulas"].indexOf(e.modo) >= 0
     property real tempo: 3
     property int estilo: 0
@@ -158,19 +169,31 @@ Item {
         try { Sys.writeLine(arquivoEstilo, "" + estilo) } catch (err) {}
     }
     function trocar(d) {
-        if (fixedStyle >= 0) return      // scena a stile fisso: niente ciclo
+        if (fixedStyle >= 0) return      // anteprima a stile fisso: niente ciclo
         estilo = (estilo + d + estilos.length) % estilos.length
         zerar(); pintar(); aviso.restart()
-        salvarEstilo()
+        // lo stile scelto va salvato sul device (/spectrum_style) e riflesso in
+        // Player.spectrumStyle: lo fa NpAnimation ricevendo questo segnale.
+        if (live) action("spectrumStyle", estilos[estilo].id)
+        else salvarEstilo()
     }
-    // passaggio fra due scene Spettro fisse: tutte caricano questo file, l'host
-    // non ricarica, cambia solo fixedStyle -> sposta lo stile a caldo come trocar()
+    // anteprima a stile fisso: cambia solo fixedStyle -> sposta lo stile a caldo
     onFixedStyleChanged: {
         if (fixedStyle < 0 || fixedStyle >= estilos.length || fixedStyle === estilo) return
         estilo = fixedStyle
         if (!live) exemplo()
         else { zerar(); pintar() }
     }
+    // lo stile arriva da Player.spectrumStyle via NpAnimation: applicalo a caldo
+    function applyStyleId() {
+        if (fixedStyle >= 0) return
+        var i = indexOfStyle(styleId)
+        if (i < 0 || i === estilo) return
+        estilo = i
+        if (!live) exemplo()
+        else { zerar(); pintar() }
+    }
+    onStyleIdChanged: applyStyleId()
     onPlayingChanged: ligar()
     onActiveChanged: { if (active) ligar(); else { relogio.stop(); if (live) { zerar(); pintar() } } }
     // lo spettro cambia a ogni frame: se qualcosa suona ma il timer si era
@@ -178,11 +201,15 @@ Item {
     onSpectrumChanged: if (live && active && playing && !relogio.running) ligar()
     Component.onCompleted: {
         if (fixedStyle >= 0 && fixedStyle < estilos.length) estilo = fixedStyle
-        if (!live) { exemplo(); return }
-        if (fixedStyle < 0) {
-            var s = parseInt(Sys.readFile(arquivoEstilo))
-            if (!isNaN(s) && s >= 0 && s < estilos.length) estilo = s
+        else {
+            var i = indexOfStyle(styleId)   // scelta corrente (Player.spectrumStyle)
+            if (i >= 0) estilo = i
+            else {                           // ripiego: vecchio file locale
+                var s = parseInt(Sys.readFile(arquivoEstilo))
+                if (!isNaN(s) && s >= 0 && s < estilos.length) estilo = s
+            }
         }
+        if (!live) { exemplo(); return }
         zerar()
         ligar()
     }

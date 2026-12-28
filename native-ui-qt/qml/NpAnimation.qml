@@ -25,6 +25,9 @@ Item {
     property real devScale: 1
     property bool live: true
     property bool active: false
+    // solo per le anteprime del selettore Spettro: forza la scena 'espectro' su
+    // uno stile fisso (indice in Espectro.estilos); -1 = segue Player.spectrumStyle
+    property int forceStyle: -1
     // the CD changer in the albums view (ChangerView): its own list of discs
     // in place of App.changerScene ([{ album, art }]), the file holding only
     // those, and the scene itself to put discs in (prepare / insert)
@@ -113,6 +116,10 @@ Item {
         // passarlo alle altre scene (cd, vinile, cassetta...) che non lo
         // dichiarano fa "Cannot assign to non-existent property fixedStyle".
         if (root.espectroStyle[root.kind] !== undefined) o.fixedStyle = root.espectroStyle[root.kind]
+        else if (root.forceStyle >= 0 && root.builtin[root.kind] === "Espectro.qml") o.fixedStyle = root.forceStyle
+        // la scena Spettro ('espectro') legge lo stile scelto da Player.spectrumStyle;
+        // le anteprime (forceStyle>=0 o !live) usano invece fixedStyle, styleId vuoto
+        if (root.builtin[root.kind] === "Espectro.qml") o.styleId = (root.live && root.forceStyle < 0) ? Player.spectrumStyle : ""
         // The CD changer places the disc playing in its drive as it is
         // created: it must know its discs (which slot holds the album) and
         // the power from the start. Given only by the bindings below, a
@@ -199,7 +206,12 @@ Item {
     // passare da una all'altra non cambia `file` (nessun reload) -- questo binding
     // sposta lo stile a runtime, Espectro.qml ridisegna su onFixedStyleChanged
     Binding { when: loader.item !== null && loader.item.fixedStyle !== undefined; target: loader.item; property: "fixedStyle"
-              value: root.espectroStyle[root.kind] !== undefined ? root.espectroStyle[root.kind] : -1 }
+              value: root.espectroStyle[root.kind] !== undefined ? root.espectroStyle[root.kind]
+                   : root.forceStyle >= 0 ? root.forceStyle : -1 }
+    // lo stile della scena Spettro 'espectro' segue Player.spectrumStyle (il tocco
+    // lo cambia via il segnale action gestito sotto); vuoto nelle anteprime
+    Binding { when: loader.item !== null && loader.item.styleId !== undefined; target: loader.item; property: "styleId"
+              value: (root.live && root.forceStyle < 0) ? Player.spectrumStyle : "" }
     Binding { when: root.display; target: loader.item; property: "trackIndex"; value: !root.live ? -1 : root.discCount ? root.discTrack : Player.index }
     Binding { when: root.display; target: loader.item; property: "trackTotal"; value: !root.live ? 0 : root.discCount ? root.discLen : Player.total }
     // The changer counts the tracks of the disc playing, not of the whole
@@ -421,6 +433,12 @@ Item {
                 if (Ui.app) Ui.app.changerAwaitPlay = true
             }
             else if (name === "seated") root.changerSeated()
+            // il tocco sulla scena Spettro cicla lo stile: salvalo sul device e
+            // rifletti subito in Player.spectrumStyle (ottimistico, come vuStyle)
+            else if (name === "spectrumStyle") {
+                Api.post(Api.apiBase + "/spectrum_style", { style: value }, function(ok, d) {}, 6000)
+                Player.spectrumStyle = value
+            }
         }
     }
 }

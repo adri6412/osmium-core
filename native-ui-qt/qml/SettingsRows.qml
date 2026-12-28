@@ -645,7 +645,10 @@ Column {
                     NpAnimation {
                         anchors.fill: parent
                         visible: !an.none
-                        kind: an.none ? "" : (an.row.arg || "")
+                        // row.kind overrides arg (the Spectrum cards all use the
+                        // 'espectro' scene, each forced to one style via styleIndex)
+                        kind: an.none ? "" : (an.row.kind || an.row.arg || "")
+                        forceStyle: an.row.styleIndex !== undefined ? an.row.styleIndex : -1
                         live: false
                         active: false
                         devScale: root.ctl ? root.ctl.devScale : 1

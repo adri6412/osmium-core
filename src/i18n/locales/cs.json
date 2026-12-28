@@ -459,6 +459,8 @@
       "vuHint": "Vyberte vzhled a měřiče se spustí",
       "animTitle": "Animace",
       "animHint": "Vyberte animaci, která nahradí měřiče",
+      "spectrumTitle": "Spektrum",
+      "spectrumHint": "Vyberte styl: spustí se analyzátor",
       "loadError": "Seznam se nepodařilo načíst"
     },
     "view": {
@@ -708,6 +710,7 @@
       "playback": "Přehrávání",
       "vuMeters": "VU metry",
       "animations": "Animace",
+      "spettro": "Spektrum",
       "clock": "Hodiny",
       "library": "Knihovna",
       "dsp": "DSP / ekvalizér",
@@ -800,6 +803,9 @@
       "storeEmpty": "Momentálně nejsou k dispozici žádné další animace ke stažení.",
       "storeCheck": "Zkontrolovat znovu",
       "removeConfirm": "Opravdu chcete z tohoto zařízení odebrat animaci „{name}“? Později si ji můžete znovu stáhnout."
+    },
+    "spettro": {
+      "help": "Místo VU měřidel může obrazovka Now Playing zobrazit spektrální analyzátor pohybující se s hudbou. Vyberte z devíti stylů."
     },
     "clock": {
       "help": "Celoobrazovkové hodiny, které se objeví po minutě klidu nebo když je vyvoláte z obrazovky Právě hraje. Vyberte, jak vypadají.",

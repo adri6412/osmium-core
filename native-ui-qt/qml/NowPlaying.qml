@@ -17,6 +17,11 @@ Item {
     // (Settings → Animations); it is not tied to our own DAC, so no isOwn
     readonly property bool animChosen: Player.npAnimation !== "" && Player.npAnimation !== "none"   // built in or from the store
     readonly property bool effAnim: viewVu && !Player.vuEnabled && animChosen
+    // lo spettro ('espectro') è un'animazione per il disegno (animChosen/effAnim
+    // sopra lo mostrano) ma ha il suo pulsante: per l'evidenziazione dei due
+    // pulsanti lo spettro conta a parte, non fra le Animazioni
+    readonly property bool spectrumChosen: Player.npAnimation === "espectro"
+    readonly property bool animOnly: animChosen && !spectrumChosen
     property bool shown: false                         // a video (VU attivi solo qui)
     // the box shows the lyrics: chosen, or nothing else to show there
     readonly property bool lyricsView: !effVu && !effAnim
@@ -214,10 +219,18 @@ Item {
             RoundButton {                         // the animations
                 width: 36; height: 36
                 icon: "disc-3"; iconSize: 18
-                bg: !Player.vuEnabled && root.animChosen ? Theme.goldA(0.3) : Theme.wa(0.10)
-                bgPress: !Player.vuEnabled && root.animChosen ? Theme.goldA(0.3) : Theme.wa(0.20)
-                fg: !Player.vuEnabled && root.animChosen ? Theme.gold : Theme.white
+                bg: !Player.vuEnabled && root.animOnly ? Theme.goldA(0.3) : Theme.wa(0.10)
+                bgPress: !Player.vuEnabled && root.animOnly ? Theme.goldA(0.3) : Theme.wa(0.20)
+                fg: !Player.vuEnabled && root.animOnly ? Theme.gold : Theme.white
                 onClicked: chooser.open("anim")
+            }
+            RoundButton {                         // the spectrum analyser (its nine styles)
+                width: 36; height: 36
+                icon: "audio-lines"; iconSize: 18
+                bg: !Player.vuEnabled && root.spectrumChosen ? Theme.goldA(0.3) : Theme.wa(0.10)
+                bgPress: !Player.vuEnabled && root.spectrumChosen ? Theme.goldA(0.3) : Theme.wa(0.20)
+                fg: !Player.vuEnabled && root.spectrumChosen ? Theme.gold : Theme.white
+                onClicked: chooser.open("spectrum")
             }
         }
     }

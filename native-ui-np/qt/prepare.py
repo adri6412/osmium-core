@@ -57,12 +57,21 @@ patch("vumeter.cpp", """void VuMeter::connectWs() {
         poll = new QTimer(this);
         poll->setInterval(50);
         connect(poll, &QTimer::timeout, this, [this]() {
-            if (!m_active) return;
+            if (!m_active) { setSpectrum({}); return; }
             emscripten::val dev = emscripten::val::global("osmiumDevice");
             if (dev.isUndefined()) return;
             emscripten::val lv = dev.call<emscripten::val>("vuLevels");
             m_peak[0] = lv[0].as<double>();
             m_peak[1] = lv[1].as<double>();
+            // the 16-band spectrum the daemon sends, for the Vu.spectrum scenes
+            emscripten::val sp = dev.call<emscripten::val>("spectrum");
+            if (!sp.isUndefined() && !sp.isNull()) {
+                int n = sp["length"].as<int>();
+                QVariantList bands;
+                bands.reserve(n);
+                for (int i = 0; i < n; ++i) bands.push_back(sp[i].as<double>());
+                setSpectrum(bands);
+            }
         });
     }
     if (!m_upgraded) { m_upgraded = true; emit connectedChanged(); }

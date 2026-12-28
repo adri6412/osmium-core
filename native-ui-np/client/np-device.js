@@ -13,6 +13,9 @@
   // Last VU frame as [peakLeft, peakRight] on the 0..100 scale the daemon sends,
   // the same quantity the appliance's own vumeter.cpp takes (maxArray(levels_*)).
   var peak = [0, 0];
+  // Last spectrum frame: the daemon's 16 bands on the 0..100 scale, the same
+  // quantity Vu.spectrum carries on the appliance. Empty until a frame arrives.
+  var spectrum = [];
   function maxArr(a) {
     var m = 0;
     if (a) for (var i = 0; i < a.length; i++) if (a[i] > m) m = a[i];
@@ -30,11 +33,12 @@
       try {
         var f = JSON.parse(ev.data);
         peak = [maxArr(f.levels_l), maxArr(f.levels_r)];
+        spectrum = Array.isArray(f.spectrum) ? f.spectrum : [];
       } catch (e) { /* ignore a malformed frame */ }
     };
     // EventSource reconnects by itself after a dropped connection; on an error
     // frame drop the needle back to rest in the meantime.
-    es.onerror = function () { peak = [0, 0]; };
+    es.onerror = function () { peak = [0, 0]; spectrum = []; };
   }
   openVu();
 
@@ -45,6 +49,7 @@
 
   window.osmiumDevice = {
     vuLevels: function () { return peak; },
+    spectrum: function () { return spectrum; },
     lang: function () { return lang; },
     setLang: function (l) {
       lang = l === 'it' ? 'it' : 'en';

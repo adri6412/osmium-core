@@ -165,6 +165,7 @@ Item {
         { id: "playback", icon: "sliders", key: "settings.sections.playback" },
         { id: "vuMeters", icon: "audio-lines", key: "settings.sections.vuMeters" },
         { id: "animations", icon: "disc-3", key: "settings.sections.animations" },
+        { id: "spettro", icon: "audio-lines", key: "settings.sections.spettro" },
         { id: "clock", icon: "clock", key: "settings.sections.clock" },
         { id: "uiMotion", icon: "move", key: "settings.sections.uiMotion" },
         { id: "library", icon: "library", key: "settings.sections.library" },
@@ -201,7 +202,7 @@ Item {
     readonly property var groups: [
         { id: "music", icon: "library", secs: ["library", "sources", "cdRip", "playback", "multiroom", "alarm", "recommend"] },
         { id: "sound", icon: "volume-2", secs: ["audio", "audioAdvanced", "zones", "btSpeakers", "extPlayers", "roon"] },
-        { id: "look", icon: "monitor", secs: ["language", "uiMotion", "vuMeters", "animations", "clock", "uiResolution", "uiScreens", "uiRefresh", "displayMode", "pointer"] },
+        { id: "look", icon: "monitor", secs: ["language", "uiMotion", "vuMeters", "animations", "spettro", "clock", "uiResolution", "uiScreens", "uiRefresh", "displayMode", "pointer"] },
         { id: "control", icon: "remote", secs: ["remote", "webRemote", "webRemoteIos"] },
         { id: "network", icon: "wifi", secs: ["network", "ssh", "privacy"] },
         { id: "system", icon: "info", secs: ["timezone", "systemInfo", "updates", "systemControls", "systemTweaks", "thirdPartyNotices"] }]
@@ -267,6 +268,7 @@ Item {
         property var vuStyles: []                                   // [{id, name:{en,it}}]; the choice is Player.vuStyle
         property string npAnimation: "none"                         // Now Playing animation with the VU meters off
         property string clockStyle: "classic"                       // the full-screen clock look: "classic" or "nixie"
+        property var spectrumStyles: []                             // [{id, name:{en,it}}] for the spectrum analyser; the choice is Player.spectrumStyle
         // VU meter store (api_server /vu_store): the full list only while the
         // section is open, the count of news for the dot on its row always
         property var vuStore: ({ skins: [], checking: false, busy: false, error: null, loaded: false })
@@ -526,6 +528,7 @@ Item {
             get(api("/vu_style"), function(d) { vuStyles = d.styles || [] })
             get(api("/nowplaying_animation"), function(d) { npAnimation = str(d, "animation", "none"); storeAnims = d.store || []; seasonalAnims = d.seasonal || [] })
             get(api("/clock_style"), function(d) { clockStyle = str(d, "style", "classic") })
+            get(api("/spectrum_style"), function(d) { spectrumStyles = d.styles || []; if (d.style) Player.spectrumStyle = d.style })
             get(api("/anim_store?summary=1"), function(d) { animStoreNew = Number(d.new || 0) + Number(d.updates || 0) })
             get(api("/vu_store?summary=1"), function(d) { vuStoreNew = Number(d.new || 0) + Number(d.updates || 0) })
             get(api("/player_enabled"), function(d) { playerEnabled = d.enabled !== false })
@@ -1212,6 +1215,7 @@ Item {
             case "playback": secPlayback(); break
             case "vuMeters": secVuMeters(); break
             case "animations": secAnimations(); break
+            case "spettro": secSpettro(); break
             case "clock": secClock(); break
             case "uiMotion": secUiMotion(); break
             case "library": secLibrary(); break
@@ -1939,10 +1943,8 @@ Item {
             action(Tr.t("settings.animations.turnOffVu"), "anim_vu_off", "accent")
         } else {
             // the built-in scenes, the seasonal ones on offer, then the store ones
-            var kinds = ["none", "cd", "cdfront", "changer", "vinyl", "cassette",
-                         "spectrum-neon", "spectrum-fire", "spectrum-mirror", "spectrum-rainbow",
-                         "spectrum-silver", "spectrum-stars", "spectrum-mountain", "spectrum-dots",
-                         "spectrum-capsules"].map(function(k) {
+            // (the spectrum analyser has its own section — see secSpettro)
+            var kinds = ["none", "cd", "cdfront", "changer", "vinyl", "cassette"].map(function(k) {
                 return { id: k, label: Tr.t("settings.animations." + k) }
             })
             for (var q = 0; q < cfg.seasonalAnims.length; q++)
@@ -1985,6 +1987,34 @@ Item {
             var r = option(Tr.t("settings.clock.option." + OPT[i]), Tr.t("settings.clock.optionHelp." + OPT[i]),
                            OPT[i], cfg.clockStyle === OPT[i], "clock_style")
             r.style = "border"; r.hh = 62
+        }
+    }
+    // The spectrum analyser: a dedicated Now Playing scene (animation id
+    // "espectro") with nine looks to pick from. Like the other Now Playing
+    // scenes it needs the VU meters off; each card previews its own style.
+    function secSpettro() {
+        help("settings.spettro.help")
+        var lang = I18n.lang
+        if (cfg.vuMeter) {
+            note(Tr.t("settings.animations.vuOn"), "dark")
+            action(Tr.t("settings.animations.turnOffVu"), "anim_vu_off", "accent")
+            return
+        }
+        var styles = cfg.spectrumStyles || []
+        for (var i = 0; i < styles.length; i += 2) {
+            var cards = []
+            for (var j = i; j < i + 2; j++) {
+                if (j < styles.length) {
+                    var st = styles[j], nm = st.name || {}
+                    cards.push({ type: "animcard", label: String(nm[lang] || nm.en || st.id),
+                                 kind: "espectro", styleIndex: j, arg: st.id,
+                                 sel: !cfg.vuMeter && Player.npAnimation === "espectro" && Player.spectrumStyle === st.id,
+                                 act: "sp_style" })
+                } else {
+                    cards.push({ type: "help", label: "" })
+                }
+            }
+            grid(cards)
         }
     }
     // More animations to download: a card per scene of the store
@@ -3093,6 +3123,14 @@ Item {
             // a freshly chosen animation is what Now Playing shows next, even
             // if the lyrics were the last view picked there
             if (arg !== "none" && Ui.app && !Ui.app.viewVu) { Ui.app.viewVu = true; Sys.setConf("nowplaying-view", "vu") }
+            break
+        case "sp_style":
+            // the spectrum analyser is the "espectro" animation with a device-wide
+            // style; choosing a style also selects the scene and turns the VU off
+            post(A("/nowplaying_animation"), { animation: "espectro" }); cfg.npAnimation = "espectro"; Player.npAnimation = "espectro"
+            Api.post(A("/spectrum_style"), { style: arg }, function(ok, d) { if (d && d.success === false) say(String(d.message || ""), true) }, 6000)
+            Player.spectrumStyle = arg
+            if (Ui.app && !Ui.app.viewVu) { Ui.app.viewVu = true; Sys.setConf("nowplaying-view", "vu") }
             break
         case "vu_install":
             if (row.state === "downloading" || row.state === "installing" || row.state === "unsupported") return

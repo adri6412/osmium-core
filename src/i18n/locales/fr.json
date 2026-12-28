@@ -456,6 +456,8 @@
       "vuHint": "Choisissez un style : les vumètres s'affichent",
       "animTitle": "Animations",
       "animHint": "Choisissez-en une : elle prend la place des vumètres",
+      "spectrumTitle": "Spectre",
+      "spectrumHint": "Choisissez un style : l'analyseur démarre",
       "loadError": "La liste n'est pas arrivée"
     },
     "view": {
@@ -705,6 +707,7 @@
       "playback": "Lecture",
       "vuMeters": "Vumètres",
       "animations": "Animations",
+      "spettro": "Spectre",
       "clock": "Horloge",
       "library": "Bibliothèque",
       "dsp": "DSP / Égaliseur",
@@ -797,6 +800,9 @@
       "storeEmpty": "Il n'y a aucune autre animation à télécharger pour le moment.",
       "storeCheck": "Vérifier à nouveau",
       "removeConfirm": "Retirer l'animation « {name} » de cet appareil ? Vous pourrez la télécharger à nouveau plus tard."
+    },
+    "spettro": {
+      "help": "À la place des VU-mètres, l'écran Now Playing peut afficher un analyseur de spectre qui bouge avec la musique. Choisissez parmi neuf styles."
     },
     "clock": {
       "help": "L'horloge plein écran qui apparaît après une minute de calme, ou lorsque vous l'affichez depuis l'écran Lecture en cours. Choisissez son apparence.",

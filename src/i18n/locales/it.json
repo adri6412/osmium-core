@@ -459,6 +459,8 @@
       "vuHint": "Scegli un aspetto: i VU meter si accendono",
       "animTitle": "Animazioni",
       "animHint": "Scegline una: prende il posto dei VU meter",
+      "spectrumTitle": "Spettro",
+      "spectrumHint": "Scegli uno stile: parte l'analizzatore",
       "loadError": "L'elenco non è arrivato"
     },
     "view": {
@@ -708,6 +710,7 @@
       "playback": "Riproduzione",
       "vuMeters": "VU meter",
       "animations": "Animazioni",
+      "spettro": "Spettro",
       "clock": "Orologio",
       "library": "Libreria",
       "dsp": "DSP / Equalizzatore",
@@ -800,6 +803,9 @@
       "storeEmpty": "Al momento non ci sono altre animazioni da scaricare.",
       "storeCheck": "Controlla di nuovo",
       "removeConfirm": "Rimuovere l'animazione «{name}» da questo apparecchio? Potrai scaricarla di nuovo in seguito."
+    },
+    "spettro": {
+      "help": "Al posto dei VU, la schermata Now Playing può mostrare un analizzatore di spettro che si muove con la musica. Scegli tra nove stili."
     },
     "clock": {
       "help": "L'orologio a schermo intero che compare dopo un minuto di quiete, o quando lo alzi dalla schermata \"in riproduzione\". Scegli come appare.",

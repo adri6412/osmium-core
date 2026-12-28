@@ -459,6 +459,8 @@
       "vuHint": "Wähle einen Look: Die Anzeigen schalten sich ein",
       "animTitle": "Animationen",
       "animHint": "Such dir eine aus: Sie tritt an die Stelle der Messgeräte.",
+      "spectrumTitle": "Spektrum",
+      "spectrumHint": "Wähle einen Stil: der Analyzer startet",
       "loadError": "Die Liste konnte nicht geladen werden."
     },
     "view": {
@@ -708,6 +710,7 @@
       "playback": "Wiedergabe",
       "vuMeters": "VU-Meter",
       "animations": "Animationen",
+      "spettro": "Spektrum",
       "clock": "Uhr",
       "library": "Bibliothek",
       "dsp": "DSP / Equalizer",
@@ -800,6 +803,9 @@
       "storeEmpty": "Es stehen derzeit keine weiteren Animationen zum Herunterladen bereit.",
       "storeCheck": "Noch einmal überprüfen",
       "removeConfirm": "Die Animation „{name}“ von diesem Gerät entfernen? Du kannst sie später erneut herunterladen."
+    },
+    "spettro": {
+      "help": "Statt der VU-Meter kann der Now-Playing-Bildschirm einen Spektrum-Analyzer zeigen, der sich mit der Musik bewegt. Wähle aus neun Looks."
     },
     "clock": {
       "help": "Die Vollbild-Uhr, die nach einer Minute Ruhe erscheint oder wenn du sie im Wiedergabebildschirm aufrufst. Wähle ihr Aussehen.",

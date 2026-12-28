@@ -111,11 +111,34 @@
     return out;
   })();
 
+  // ── Now Playing animations the user downloaded from the store ──
+  // Same story as the VU skins: the pack carries only the built-in scenes, so
+  // the store scenes (e.g. the reel-to-reel) are pulled into the WASM file
+  // system at the path NpAnimation.qml reads (Sys.animStore →
+  // /var/lib/hifi-player/anim-scenes). Best-effort: a failure here just leaves
+  // the store scenes (and their chooser previews) empty, never a broken page.
+  const animReady = (async () => {
+    const out = [];
+    try {
+      const manifest = await (await fetch('/device/anim-store')).json();
+      for (const [id, names] of Object.entries(manifest || {})) {
+        for (const name of names) {
+          const res = await fetch('/device/anim-store/' + id + '/' + name);
+          if (!res.ok) continue;
+          out.push({ path: '/var/lib/hifi-player/anim-scenes/' + id + '/' + name,
+                     data: new Uint8Array(await res.arrayBuffer()) });
+        }
+      }
+    } catch (e) { /* no store scenes, or offline: keep the built-ins only */ }
+    return out;
+  })();
+
   (async () => {
-    let index, data, skins = [];
+    let index, data, skins = [], anims = [];
     try { ({ index, data } = await packReady); }
     catch (e) { fail(lang === 'it' ? 'Non riesco a caricare l’interfaccia.' : 'Could not load the interface.'); return; }
     try { skins = await skinsReady; } catch (e) { skins = []; }
+    try { anims = await animReady; } catch (e) { anims = []; }
     // the kiosk is drawn for a 720p screen: never render more than 1080p worth.
     // The cap is derived from the PHYSICAL screen (screen.width/height), not the
     // live window (innerWidth/innerHeight): a getter that recomputed on every
@@ -136,6 +159,8 @@
           for (const f of index) { FS.mkdirTree('/app/' + f.p.split('/').slice(0, -1).join('/')); FS.writeFile('/app/' + f.p, data.subarray(f.o, f.o + f.n)); }
           // store VU skins, where Sys.vuStore reads them (built-ins stay in /app)
           for (const s of skins) { FS.mkdirTree(s.path.split('/').slice(0, -1).join('/')); FS.writeFile(s.path, s.data); }
+          // store Now Playing scenes, where Sys.animStore reads them
+          for (const a of anims) { FS.mkdirTree(a.path.split('/').slice(0, -1).join('/')); FS.writeFile(a.path, a.data); }
           FS.mkdirTree('/app/config'); FS.writeFile('/app/config/ui-language', lang + '\n');
           // no first-run tour on the web Now Playing
           FS.mkdirTree('/data'); FS.writeFile('/data/hifi-tutorial-shown', '1\n');
