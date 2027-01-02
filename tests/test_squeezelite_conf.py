@@ -378,6 +378,23 @@ class TestRender(unittest.TestCase):
         self.assertIn(' -D 250:u32be ', self.r(dsd_delay_ms=250))
         self.assertIn(' -D 250 -v', self.r(dsd='dop', dsd_delay_ms=250))
 
+    def test_upsampling_suppresses_native_dsd_keeps_hardware_volume(self):
+        # #6: player-side PCM upsampling forces a fixed PCM rate with soxr
+        # (`-r <rate> -R`) straight to the real DAC. On a DAC that declares native
+        # DSD (D50s), squeezelite must NOT also get `-D`: handed both, it keeps
+        # the DSD-native open path and on a flush (queue jump / mid-track seek)
+        # close/reopens a 705.6/768 kHz USB DAC mid-drain and wedges, and the
+        # watchdog restarts the player. Hardware volume (-V) still applies, since
+        # upsampling outputs to the real DAC (not the Loopback).
+        from unittest import mock
+        with mock.patch.object(sq, 'upsample_tools_present', return_value=True):
+            line = self.r(upsample='max', volume='hardware', mixer='PCM')
+            self.assertNotIn('-D', line)
+            self.assertIn(' -r 384000 -R', line)   # D50s tops at 384k
+            self.assertIn(' -V PCM', line)
+        # with upsampling off the same native-DSD DAC still gets `-D :u32be`
+        self.assertIn(' -D :u32be ', self.r(dsd='auto'))
+
     def test_tunables(self):
         self.assertIn(' -r 192000', self.r(max_rate=192000))
         self.assertNotIn(' -r ', self.r(max_rate=0))

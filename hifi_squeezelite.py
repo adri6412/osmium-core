@@ -1303,7 +1303,18 @@ def render_argv(model, probe_fn=None, visualizer=True, name=None, zone=False, pr
     if m['mac']:
         out += ['-m', m['mac']]
     out += ['-o', LOOPBACK if dsp else p2d_playback(sub) if player else hdmi_out]
-    if not pcm_only:
+    # PCM upsampling forces a fixed PCM output rate with soxr (`-r <rate> -R`
+    # below), exactly like the dsp and player-side-DSD paths (which set
+    # pcm_only). It must therefore suppress the native-DSD token too: handing
+    # squeezelite both `-D :<fmt>` (native DSD) and `-r <rate> -R` makes it keep
+    # the DSD-native open path, and on a flush (a queue jump or a mid-track seek)
+    # that path close/reopens the DAC while the previous high-rate PCM stream is
+    # still draining. A native-DSD USB DAC at 705.6/768 kHz wedges there and the
+    # watchdog restarts the player (#6); an I2S/S-PDIF HAT never hit it — it
+    # declares no native DSD (so no `-D`) and caps far lower. up_player is NOT
+    # folded into pcm_only because, unlike dsp/player, it outputs straight to the
+    # real DAC and must keep its `-V` hardware-volume control.
+    if not pcm_only and not up_player:
         tok = dsd_token(m, fmt)
         if tok:
             out += tok.split()
