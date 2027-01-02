@@ -55,7 +55,7 @@ QVariantMap LibraryModel::get(int row) const {
     m["go"] = it.go; m["play"] = it.play; m["doact"] = it.doact; m["isDir"] = it.isDir; m["hasItems"] = it.hasItems;
     m["addact"] = it.addact; m["addhold"] = it.addhold; m["ptype"] = it.ptype;
     m["isAudio"] = it.isAudio; m["hasInput"] = it.hasInput; m["duration"] = it.duration;
-    m["url"] = it.url; m["favUrl"] = it.favUrl; m["kind"] = it.kind;
+    m["url"] = it.url; m["favUrl"] = it.favUrl; m["favIcon"] = it.favIcon; m["kind"] = it.kind;
     m["albumId"] = it.albumId; m["artistId"] = it.artistId; m["key"] = it.key;
     m["tracks"] = it.tracks;
     return m;
@@ -164,6 +164,28 @@ static QString favItemIcon(const QVariantMap &it) {
     if (ic.isEmpty()) ic = it.value("icon").toString();
     if (ic.isEmpty()) ic = it.value("image").toString();
     return ic;
+}
+
+// issue #170: the artwork to hand to `favorites add`. Without it Lyrion only
+// guesses an icon from the URL, and a station that has never been played ends
+// up with a generic one. Lyrion's skins send presetParams.icon, the address as
+// the plugin gave it; the plain item lists carry it wrapped in Lyrion's image
+// proxy (/imageproxy/<escaped address>/image.png), so unwrap it and both ways
+// of adding a favourite save the same thing. Theme glyphs (html/images/…) are
+// left out: for those Lyrion's own choice is as good or better.
+static QString favIconFrom(const QString &icon) {
+    static const QLatin1String proxy("imageproxy/");
+    const int p = icon.indexOf(proxy);
+    if (p >= 0) {
+        const QString inner = QUrl::fromPercentEncoding(icon.mid(p + proxy.size()).section('/', 0, 0).toUtf8());
+        return inner.startsWith(QLatin1String("http")) ? inner : icon;
+    }
+    return icon.startsWith(QLatin1String("http")) || icon.startsWith(QLatin1String("music/"))
+           || icon.startsWith(QLatin1String("/music/")) ? icon : QString();
+}
+static QString favIconOf(const QVariantMap &it) {
+    const QString ic = favIconFrom(it.value("presetParams").toMap().value("icon").toString());
+    return ic.isEmpty() ? favIconFrom(favItemIcon(it)) : ic;
 }
 
 // issue #149: the artist of a db: library favourite is in the query Lyrion
@@ -306,6 +328,7 @@ void LibraryModel::requestRecommended(int seq) {
                     // all fall back to `icon` when `art` (a library cover id) is
                     // empty, so it must stay in `icon`, not `art`.
                     o.icon = it.value("cover").toString();
+                    o.favIcon = favIconFrom(o.icon);
                     o.tracks = it.value("tracks").toList();
                 }
                 o.ptype = it.value("source").toString();
@@ -499,7 +522,7 @@ void LibraryModel::parse(int view, const QString &cmd, const QVariantMap &res) {
             o.icon = menuIcon(it);
             o.go = resolveAction({}, it, "go"); o.play = resolveAction({}, it, "play"); o.doact = resolveAction({}, it, "do");
             o.addact = resolveAction({}, it, "add"); o.addhold = resolveAction({}, it, "add-hold");
-            o.favUrl = favUrlOf(it);
+            o.favUrl = favUrlOf(it); o.favIcon = favIconOf(it);
             o.hasInput = it.contains("input"); o.weight = it.value("weight").toDouble();
             break;
         }
@@ -511,7 +534,7 @@ void LibraryModel::parse(int view, const QString &cmd, const QVariantMap &res) {
             if (o.play.isEmpty()) o.play = resolveAction(base, it, "playall");
             o.doact = resolveAction(base, it, "do"); o.hasInput = it.contains("input");
             o.addact = resolveAction(base, it, "add"); o.addhold = resolveAction(base, it, "add-hold");
-            o.favUrl = favUrlOf(it);
+            o.favUrl = favUrlOf(it); o.favIcon = favIconOf(it);
             break;
         case PluginItems: {
             o.id = str(it, "id"); if (o.id.isEmpty()) o.id = str(it, "play");
@@ -542,6 +565,7 @@ void LibraryModel::parse(int view, const QString &cmd, const QVariantMap &res) {
             // nodes have none, which is how the long-press menu tells the two
             // apart. `url` alone only ever covered radio stations.
             o.favUrl = favUrlOf(it); if (o.favUrl.isEmpty()) o.favUrl = o.url;
+            o.favIcon = favIconOf(it);
             // issue #149: show the artist under a favourite album/track, like
             // the Album view. Lyrion keeps it in the db: query the favourite
             // was saved from (contributor.name); a streaming/radio favourite

@@ -707,11 +707,12 @@ Item {
 
     // ─── menu a pressione lunga: preferiti, playlist ─────────────────────
     function say(icon, key) { Ui.toast.say(icon, Tr.t(key)) }
-    function addFavorite(url, title, type) {
+    // icon: the cover to save with it; empty leaves the choice to Lyrion
+    function addFavorite(url, title, type, icon) {
         if (!url) return
         Player.favoriteExists(url, function(ex) {
             if (ex) { say("heart", "player.alreadyFavorite"); return }
-            Player.favoriteAdd(url, title, type || "audio", "", function(ok) {
+            Player.favoriteAdd(url, title, type || "audio", icon || "", function(ok) {
                 say("heart", ok ? "player.addedToFavorites" : "player.favoriteError")
                 if (ok && cur.view === LibraryModel.PluginItems && cur.p1 === "favorites") loadTop()
             })
@@ -828,7 +829,7 @@ Item {
             L.push({ icon: "list-plus", label: Tr.t("player.addToQueue"), cb: q(type, "add") })
             L.push({ icon: "list-start", label: Tr.t("player.playNext"), cb: q(type, "insert") })
         }
-        function fav(url, type) { if (url) L.push({ icon: "heart", label: Tr.t("player.addToFavorites"), cb: function() { addFavorite(url, it.text, type) } }) }
+        function fav(url, type) { if (url) L.push({ icon: "heart", label: Tr.t("player.addToFavorites"), cb: function() { addFavorite(url, it.text, type, it.favIcon) } }) }
         // "Avvia una radio da qui": seed = {seed_type, artist, album?, title?}
         function radio(seed) { if (seed && seed.artist) L.push({ icon: "radio", label: Tr.t("player.startRadio"), cb: function() { Ui.startRadio(seed) } }) }
         switch (v) {
