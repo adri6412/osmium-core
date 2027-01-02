@@ -27,7 +27,12 @@ Item {
     property var dualSsids: ({})         // nome -> true quando la rete e' su piu' bande
     property int pick: -1
     property string pass: ""
-    property bool connecting: false
+    property bool connecting: false      // the request is on its way
+    // The device answers at once and joins in the background: the join lasts
+    // as long as the stage says so, not as long as the request.
+    readonly property bool joining: connecting || stage === "connecting"
+    property string joinSsid: ""
+    property bool rescanning: false
     property string wifiErr: ""
     // installer
     property int step: 0                 // welcome, disk, confirm, progress
@@ -114,7 +119,21 @@ Item {
         if (!dry && d.pending === false && d.completed === true) { root.mode = 0; return }
         stage = String(d.stage || ""); perror = d.error ? String(d.error) : ""
         var n = (d.networks || []).map(function(x) { return { ssid: String(x.ssid || ""), security: String(x.security || ""), signal: Number(x.signal || 0), band: String(x.band || "") } })
-        if (n.length || !nets.length) { nets = n; dualSsids = markDual(n) }
+        if (n.length || !nets.length) setNets(n)
+    }
+    function netKey(x) { return x.ssid + "\n" + x.band + "\n" + x.security }
+    // 🚨 This runs every 3 s. A new array rebuilds every row (the list jumps
+    // back to the top, a press in progress is lost), so the same networks in
+    // another order are left alone; and the choice is found again by name,
+    // or the password would go to whichever network took that row.
+    function setNets(n) {
+        if (n.map(netKey).sort().join("\n\n") === nets.map(netKey).sort().join("\n\n")) return
+        var cur = pick >= 0 && pick < nets.length ? nets[pick] : null, at = -1
+        if (cur) {
+            for (var i = 0; i < n.length; i++) if (n[i].ssid === cur.ssid && n[i].band === cur.band) { at = i; break }
+            if (at < 0) { n = n.concat([cur]); at = n.length - 1 }   // missed by one scan: keep it
+        }
+        nets = n; dualSsids = markDual(n); pick = at
     }
     function pollProvision() { Api.get(Api.apiBase + "/provision_status", function(ok, d) { if (ok && d && typeof d === "object") readProvision(d) }, 6000) }
     function readInstall() { Api.get(Api.apiBase + "/install/status", function(ok, d) { if (ok && d && typeof d === "object") { state = String(d.state || "idle"); msg = String(d.message || ""); progress = Number(d.progress || 0) } }, 6000) }
@@ -151,12 +170,21 @@ Item {
     }
     function bandOf(i) { return i >= 0 && i < nets.length && dualSsids[nets[i].ssid] ? nets[i].band : "" }
     function wifiConnect() {
-        if (pick < 0) return
-        connecting = true; wifiErr = ""
+        if (pick < 0 || joining) return
+        if (secured(nets[pick]) && !pass) { wifiErr = Tr.t("wizard.wifi.passwordRequired"); return }
+        connecting = true; wifiErr = ""; perror = ""; joinSsid = nets[pick].ssid
         Api.post(Api.apiBase + "/provision_wifi_connect", { ssid: nets[pick].ssid, password: pass, band: bandOf(pick) }, function(ok, d, st) {
-            if (!ok || st < 200 || st >= 300) wifiErr = Tr.t("wizard.wifi.connectFailed")
+            // api_server answers 200 even when it refuses: the body says so
+            if (!ok || st < 200 || st >= 300 || !d || d.success === false) wifiErr = (d && d.message) ? String(d.message) : Tr.t("wizard.wifi.connectFailed")
+            else stage = "connecting"
             connecting = false
         }, 20000)
+    }
+    function secured(x) { var s = x.security.toLowerCase(); return s !== "" && s !== "--" && s !== "none" && s.indexOf("owe") !== 0 }
+    function rescan() {
+        if (rescanning) return
+        rescanning = true
+        Api.post(Api.apiBase + "/provision_wifi_rescan", {}, function() { rescanning = false; pollProvision() }, 35000)
     }
     function fmtSize(b) { var gb = b / (1024 * 1024 * 1024); return gb >= 1000 ? (gb / 1024).toFixed(1) + " TB" : gb >= 10 ? Math.round(gb) + " GB" : gb.toFixed(1) + " GB" }
     function stepTo(s) { step = s; if (s === 1) readDisks(); fadeAnim.restart() }
@@ -295,7 +323,7 @@ Item {
                         Icon { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; name: "lock"; size: 12
                                visible: modelData.security !== "" && modelData.security !== "--" && modelData.security.toLowerCase() !== "none"
                                color: parent.on ? Theme.goldA(0.6) : Theme.silverA(0.6) }
-                        Tap { onClicked: { root.pick = root.pick === index ? -1 : index; root.pass = ""; root.wifiErr = "" } }
+                        Tap { onClicked: { if (root.joining) return; root.pick = root.pick === index ? -1 : index; root.pass = ""; root.wifiErr = "" } }
                     }
                 }
                 TextField_ {
@@ -310,10 +338,10 @@ Item {
                     onTextEdited: (t) => root.pass = t
                     onAccepted: root.wifiConnect()
                 }
-                BigButton { visible: root.pick >= 0; y: parent.listH + 12 + 44 + 8; width: parent.width; height: 40; color: cTap2.mix(Theme.gold, Theme.wa(0.2)); label: Tr.t(root.connecting ? "wizard.wifi.connecting" : "wizard.connect"); onClicked: root.wifiConnect()
+                BigButton { visible: root.pick >= 0; y: parent.listH + 12 + 44 + 8; width: parent.width; height: 40; color: root.joining ? Theme.goldA(0.15) : cTap2.mix(Theme.gold, Theme.wa(0.2)); fg: root.joining ? Theme.gold : Theme.black; label: root.joining ? Tr.tf("wizard.wifi.connecting", "ssid", root.joinSsid) : Tr.t("wizard.connect"); onClicked: root.wifiConnect()
                             Tap { id: cTap2; onClicked: root.wifiConnect() } }
-                Text { visible: root.pick < 0 && !root.wifiErr && !(root.perror && root.stage === "failed"); y: parent.listH + 10; width: parent.width; height: 26; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: Tr.t("wizard.wifi.rescan"); color: Theme.silverA(0.7); font.family: Theme.font; font.pixelSize: 13
-                       Tap { grow: 10; onClicked: Api.post(Api.apiBase + "/provision_wifi_rescan", {}, function() { root.pollProvision() }) } }
+                Text { visible: root.pick < 0 && !root.wifiErr && !(root.perror && root.stage === "failed"); y: parent.listH + 10; width: parent.width; height: 26; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: Tr.t(root.rescanning ? "wizard.wifi.scanning" : "wizard.wifi.rescan"); color: Theme.silverA(0.7); font.family: Theme.font; font.pixelSize: 13
+                       Tap { grow: 10; onClicked: root.rescan() } }
             }
             Text { visible: root.wifiErr !== "" || (root.perror !== "" && root.stage === "failed"); x: root.width / 2 - 190; y: root.height - 38; width: 380; height: 24; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: root.wifiErr || root.perror; color: Theme.red400; font.family: Theme.font; font.pixelSize: 12 }
         }

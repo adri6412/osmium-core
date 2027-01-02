@@ -178,6 +178,9 @@ def _body_too_large(_e):
 
 # Single writer for the provisioning state machine + AP transitions.
 _prov_lock = threading.Lock()
+# Held for the whole first-boot Wi-Fi join. In memory on purpose: a 'connecting'
+# stage left on disk by a restart mid-join has nobody working on it.
+_prov_join = threading.Lock()
 
 # Per-IP failed-login throttle (mirrors sources_server.py's pattern: in-memory,
 # single-process is fine, losing it on restart only relaxes a guess-slowdown).
@@ -1047,6 +1050,8 @@ def _evaluate_provisioning():
             _do_finalize()
             return
         stage = state.get('stage')
+        if stage == 'connecting' and not _prov_join.locked():
+            stage = None    # interrupted join: start over from the list
         ap = state.get('ap') or {}
         # Leave it alone mid-connect or after a successful network step.
         if stage in ('connecting', 'network-ok'):
@@ -1695,15 +1700,22 @@ def provision_status():
                         'completed': bool(done.get('finalized')),
                         'mode': done.get('mode')})
     state = _load_prov_state()
+    # The join waits for a scan in progress before it can write its stage, so
+    # the lock, not the file, says whether one is under way.
+    stage, error = state.get('stage'), state.get('error')
+    if _prov_join.locked():
+        stage, error = 'connecting', None
+    elif stage == 'connecting':
+        stage = 'waiting-wifi'
     return jsonify({
         'pending': True,
-        'stage': state.get('stage'),
+        'stage': stage,
         'mode': state.get('mode'),
         'claimed_by': state.get('claimed_by'),
         'ap': state.get('ap', {}),
         'networks': state.get('networks', []),
         'networks_cached_at': state.get('networks_cached_at'),
-        'error': state.get('error'),
+        'error': error,
         'wired': _wired_connected(),
         'has_account': _get_user() is not None,
     })
@@ -1743,9 +1755,17 @@ def provision_wifi_connect():
     ssid = (data.get('ssid') or '').strip()
     password = data.get('password') or ''
     band = _picked_band(data.get('band'))
+    # One join at a time: a second press used to queue another one, which
+    # deleted the profile the first had just connected with.
+    if not _prov_join.acquire(blocking=False):
+        return jsonify({'success': True, 'already_connecting': True})
     # Reply first: the join itself (with its scan-and-retry dance) can take a
     # while, and the on-screen panel just needs to know it started.
-    threading.Thread(target=_bg_connect, args=(ssid, password, band), daemon=True).start()
+    try:
+        threading.Thread(target=_bg_connect, args=(ssid, password, band), daemon=True).start()
+    except Exception:
+        _prov_join.release()
+        raise
     return jsonify({'success': True, 'dropping_ap': True})
 
 
@@ -1768,6 +1788,14 @@ def _picked_band(value):
 
 
 def _bg_connect(ssid, password, band=''):
+    """Runs with _prov_join already taken by the endpoint; releases it."""
+    try:
+        _provision_join(ssid, password, band)
+    finally:
+        _prov_join.release()
+
+
+def _provision_join(ssid, password, band=''):
     with _prov_lock:
         state = _load_prov_state()
         state['stage'] = 'connecting'
