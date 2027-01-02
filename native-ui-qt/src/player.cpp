@@ -871,12 +871,25 @@ void Player::updateArtwork() {
     // 🚨 It used to be every 10 s for the whole session (elapsed/10 in the
     // key): ~1,000 cover requests an hour to Lyrion, each fetched and resized
     // again, and a freeze of the whole box after hours of radio (2026-09-24).
-    if (m_remote && m_currentTitle != m_artSong) { m_artSong = m_currentTitle; m_artSongSince = m_clock.elapsed(); }
-    qint64 songAge = m_clock.elapsed() - m_artSongSince;
+    // #112: current_title alone does not tell the song. The plugins that give
+    // their own metadata (Radio Paradise, ...) leave it on the station's name,
+    // with the same track id throughout: the song is its title, artist and
+    // album too, and artwork_url (tag K) tells a picture that comes later.
+    const qint64 now = m_clock.elapsed();
+    const QString song = m_remote ? QStringList{m_currentTitle, m_rawTitle, m_artist, m_album}.join(QChar(0x1f)) : QString();
+    if (m_remote && song != m_artSong) {
+        m_artSong = song; m_artSongSince = now;
+        m_artSeenUrl = m_artworkUrlLms; m_artSeenAt = now;
+    } else if (m_remote && m_artworkUrlLms != m_artSeenUrl && now - m_artSeenAt >= 30000) {
+        // at most one every 30 s, should a station change its address at every poll
+        // (the three rounds below already cover a picture late on its song)
+        m_artSeenUrl = m_artworkUrlLms; m_artSeenAt = now;
+    }
+    qint64 songAge = now - m_artSongSince;
     int round = m_remote ? (int)qMin<qint64>(songAge / 10000, 3) : 0;
-    QString key = QString("%1|%2|%3|%4|%5").arg(m_id.left(30), m_coverId, QString::number(m_remote),
-                                              m_remote ? m_currentTitle.left(60) : QString(),
-                                              QString::number(round));
+    // joined, not arg(): a title may hold a "%1" of its own
+    const QString key = QStringList{m_id.left(30), m_coverId, QString::number(m_remote), song,
+                                    m_remote ? m_artSeenUrl : QString(), QString::number(round)}.join('|');
     if (key == m_artKey) return;
     m_artKey = key;
     QString url;

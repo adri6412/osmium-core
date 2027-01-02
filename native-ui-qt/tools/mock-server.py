@@ -204,12 +204,14 @@ def rpc(player, params):
             rd = STATE["radio"]
             owner = next((p["name"] for p in players_now() if p["playerid"] == player), "Osmium")
             r = {"player_name": owner, "mode": STATE["mode"], "time": STATE["time"], "mixer volume": STATE["volume"],
-                 "power": STATE["power"], "remote": 1, "current_title": " - ".join(x for x in (rd.get("artist"), rd.get("title")) if x),
+                 "power": STATE["power"], "remote": 1, "current_title": rd.get("current_title") or " - ".join(x for x in (rd.get("artist"), rd.get("title")) if x),
                  "playlist_cur_index": "0", "playlist_tracks": 1, "playlist repeat": 0, "playlist shuffle": 0, "will_sleep_in": 0,
                  "playlist_loop": [{"id": "-94761577295040", "title": rd.get("title", ""), "artist": rd.get("artist", ""),
                                     "remote_title": rd.get("station", ""), "coverid": "-94761577295040", "type": "mp3",
                                     "url": rd.get("url", "https://ella.stream46.radiohost.de/ella-piano-trios_mp3-192"),
                                     "duration": "0", "remote": 1, "bitrate": "192kbps"}]}
+            # a plugin with its own metadata (Radio Paradise, #112): current_title stays on the station
+            r["playlist_loop"][0].update({k: rd[k] for k in ("album", "artwork_url") if rd.get(k)})
         elif len(params) > 1 and params[1] == "-" and not QUEUE:
             # an empty queue (cleared): stopped, nothing on air
             r = {"player_name": "Osmium", "mode": "stop", "time": 0, "mixer volume": STATE["volume"], "power": STATE["power"],
@@ -1077,7 +1079,7 @@ class H(BaseHTTPRequestHandler):
                 threading.Timer(5.0, lambda: STATE.__setitem__("install", {"state": "done", "message": "", "progress": 100})).start()
             if u.path == "/mock/cd": STATE["cd"] = data
             if u.path == "/mock/ota": STATE["ota"] = data
-            if u.path == "/mock/radio":            # {"title","artist","station"} plays a radio, {} goes back
+            if u.path == "/mock/radio":            # {"title","artist","station"[,"album","artwork_url","current_title"]} plays a radio, {} goes back
                 STATE["radio"] = data or None
             if u.path == "/mock/track":            # {"duration": s, "time": s}: another track length
                 for k in ("duration", "time"):
