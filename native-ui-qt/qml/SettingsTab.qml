@@ -2560,8 +2560,8 @@ Item {
     }
     function secUires() {
         help("settings.uiResolution.help")
-        var OPT = ["auto", "720", "1080", "native"]
-        for (var i = 0; i < 4; i++) {
+        var OPT = ["auto", "720", "1080", "native", "1024x600"]
+        for (var i = 0; i < OPT.length; i++) {
             var r = option(Tr.t("settings.uiResolution.option." + OPT[i]), Tr.t("settings.uiResolution.optionHelp." + OPT[i]), OPT[i], (pendAct === "uires" ? pendArg : cfg.uiResolution) === OPT[i], "uires")
             r.style = "border"; r.hh = 62
         }

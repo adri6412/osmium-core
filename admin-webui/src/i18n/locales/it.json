@@ -1151,8 +1151,10 @@
       "changed": "Modalità cambiata",
       "changeFailed": "Cambio modalità fallito",
       "resolutionLabel": "Risoluzione interfaccia",
+      "resolution600Help": "1024 × 600: Solo per i piccoli pannelli 1024 × 600 con immagine deformata. Se non confermi entro 10 secondi, torna la risoluzione di prima",
       "resolutionHelp": "Sugli schermi grandi l'interfaccia viene disegnata alla risoluzione piena del pannello, e questo tiene il chip grafico molto impegnato. Disegnarla più in basso e lasciare che sia lo schermo a ingrandirla rende tutto molto più fluido, a costo di un po' di nitidezza.",
       "resolution": {
+        "1024x600": "1024 × 600",
         "auto": "Automatica",
         "720": "1280 × 720",
         "1080": "1920 × 1080",
@@ -1216,7 +1218,10 @@
       },
       "confirmEngine": "L'interfaccia sullo schermo del dispositivo si chiude e riparte con quella scelta. La riproduzione continua. Vuoi procedere?",
       "engineChanged": "Interfaccia cambiata",
-      "engineFailed": "Cambio dell'interfaccia fallito"
+      "engineFailed": "Cambio dell'interfaccia fallito",
+      "resolutionKeepQuestion": "Mantenere questa risoluzione? Senza risposta torna quella di prima.",
+      "resolutionKeep": "Mantieni",
+      "resolutionGoBack": "Torna indietro"
     },
     "timezone": {
       "hint": "Un'installazione pulita non ha modo di chiederlo, quindi parte da UTC — scegli qui quello reale del dispositivo.",

@@ -1187,12 +1187,14 @@
     "uiResolution": {
       "help": "Sur les grands écrans, l'interface est dessinée à la résolution native de la dalle, ce qui sollicite le processeur graphique. La dessiner plus bas et laisser l'écran l'agrandir rend tout beaucoup plus fluide, au prix d'un peu de netteté.",
       "option": {
+        "1024x600": "1024 × 600",
         "auto": "Automatique",
         "720": "1280 × 720",
         "1080": "1920 × 1080",
         "native": "Native"
       },
       "optionHelp": {
+        "1024x600": "Uniquement pour les petites dalles 1024 × 600 dont l'image est déformée. Sans confirmation dans les 10 secondes, la résolution précédente revient",
         "auto": "Recommandé — ne réduit la résolution que sur les écrans qui en ont besoin",
         "720": "Meilleures performances",
         "1080": "Compromis, utile sur les écrans 4K",
@@ -1201,7 +1203,10 @@
       "restartWarning": "L'interface va se fermer et se rouvrir dans quelques secondes. La lecture n'est pas interrompue.",
       "confirm": "Appliquer",
       "cancel": "Annuler",
-      "failed": "Impossible de modifier la résolution."
+      "failed": "Impossible de modifier la résolution.",
+      "keepQuestion": "Garder cette résolution ? Sans réponse, la précédente revient.",
+      "keep": "Garder",
+      "goBack": "Revenir"
     },
     "uiRefresh": {
       "help": "La mise à l'échelle de l'écran comme les rafraîchissements de l'interface sont liés à la fréquence de rafraîchissement de la dalle ; la baisser réduit donc la charge du processeur graphique — environ 40 % de moins sur ce matériel. Les mouvements d'aiguille et de niveau restent fluides ; les animations rapides peuvent paraître très légèrement moins fluides.",

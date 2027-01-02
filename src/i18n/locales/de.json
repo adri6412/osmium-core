@@ -1190,12 +1190,14 @@
     "uiResolution": {
       "help": "Auf großen Bildschirmen wird die Benutzeroberfläche in der vollen Panel-Auflösung dargestellt, was den Grafikchip stark beansprucht. Wird sie hingegen in einer niedrigeren Auflösung gerendert und vom Bildschirm hochskaliert, läuft alles deutlich flüssiger – allerdings auf Kosten der Schärfe.",
       "option": {
+        "1024x600": "1024 × 600",
         "auto": "Automatisch",
         "720": "1280 × 720",
         "1080": "1920 × 1080",
         "native": "Nativ"
       },
       "optionHelp": {
+        "1024x600": "Nur für kleine Panels mit 1024 × 600, deren Bild verzerrt ist. Ohne Bestätigung innerhalb von 10 Sekunden kehrt die vorherige Auflösung zurück",
         "auto": "Empfohlen – verringert die Auflösung nur bei Bildschirmen, bei denen dies erforderlich ist",
         "720": "Beste Leistung",
         "1080": "Mittlere Auflösung, nützlich auf 4K-Bildschirmen",
@@ -1204,7 +1206,10 @@
       "restartWarning": "Die Benutzeroberfläche schließt sich und öffnet sich nach wenigen Sekunden wieder. Die Wiedergabe wird nicht unterbrochen.",
       "confirm": "Anwenden",
       "cancel": "Abbrechen",
-      "failed": "Die Auflösung konnte nicht geändert werden."
+      "failed": "Die Auflösung konnte nicht geändert werden.",
+      "keepQuestion": "Diese Auflösung behalten? Ohne Antwort kehrt die vorherige zurück.",
+      "keep": "Behalten",
+      "goBack": "Zurück"
     },
     "uiRefresh": {
       "help": "Sowohl die Bildschirmskalierung als auch die eigenen Neuzeichnungen der Schnittstelle sind an die Bildwiederholfrequenz des Panels gebunden, sodass eine Verringerung der Bildwiederholfrequenz die Belastung des Grafikchips reduziert – je nach Hardware etwa 40 % weniger. Die Bewegungen der VU-Meter bleiben gleichmäßig; Schnelle Animationen sehen möglicherweise etwas weniger flüssig aus.",

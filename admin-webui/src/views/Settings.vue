@@ -1213,12 +1213,29 @@ onUnmounted(() => { if (roonPoll) clearInterval(roonPoll); });
 // scanout) so the appliance stops rasterizing 2..8 Mpixel per repaint.
 // Applying restarts the device's graphical session, not this web page.
 const uiRes = ref('');
-async function loadUiRes() { const r = await api.sys('ui_resolution'); if (r.ok) uiRes.value = r.data.mode; }
+// A forced 1024x600 has to be confirmed, on the screen or here, or the device
+// goes back by itself: while it waits, keep asking how it ended.
+const uiResPending = ref(false);
+let uiResPoll = null;
+async function loadUiRes() {
+  const r = await api.sys('ui_resolution');
+  if (r.ok) { uiRes.value = r.data.mode; uiResPending.value = !!r.data.pending; }
+}
+watch(uiResPending, (on) => {
+  if (uiResPoll) { clearInterval(uiResPoll); uiResPoll = null; }
+  if (on) uiResPoll = setInterval(loadUiRes, 2000);
+});
+onUnmounted(() => { if (uiResPoll) clearInterval(uiResPoll); });
+async function answerUiRes(keep) {
+  const r = await api.sysPost('ui_resolution', { confirm: keep });
+  if (!r.ok) say(bodyMsg(r, t('settings.display.resolutionFailed')), true);
+  await loadUiRes();
+}
 async function setUiRes(m) {
   if (m === uiRes.value) return;
   if (!confirm(t('settings.display.confirmResolution'))) return;
   const r = await api.sysPost('ui_resolution', { mode: m });
-  if (r.ok && r.data.success !== false) { uiRes.value = r.data.mode || m; say(bodyMsg(r, t('settings.display.resolutionChanged'))); }
+  if (r.ok && r.data.success !== false) { uiRes.value = r.data.mode || m; uiResPending.value = !!r.data.pending; say(bodyMsg(r, t('settings.display.resolutionChanged'))); }
   else say(bodyMsg(r, t('settings.display.resolutionFailed')), true);
 }
 
@@ -3271,11 +3288,19 @@ function drvStartPoll() {
           <p class="sub">{{ t('settings.display.resolutionLabel') }}</p>
           <p class="muted">{{ t('settings.display.resolutionHelp') }}</p>
           <span class="seg">
-            <button v-for="opt in ['auto', '720', '1080', 'native']" :key="opt"
+            <button v-for="opt in ['auto', '720', '1080', 'native', '1024x600']" :key="opt"
                     :class="{ active: uiRes === opt }" @click="setUiRes(opt)">
               {{ t('settings.display.resolution.' + opt) }}
             </button>
           </span>
+          <p class="muted">{{ t('settings.display.resolution600Help') }}</p>
+          <div v-if="uiResPending">
+            <p class="sub">{{ t('settings.display.resolutionKeepQuestion') }}</p>
+            <span class="seg">
+              <button class="active" @click="answerUiRes(true)">{{ t('settings.display.resolutionKeep') }}</button>
+              <button @click="answerUiRes(false)">{{ t('settings.display.resolutionGoBack') }}</button>
+            </span>
+          </div>
         </div>
 
         <div v-if="uiScreens.screens.length > 1" style="margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.1);">

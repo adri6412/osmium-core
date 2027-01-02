@@ -1149,8 +1149,10 @@
       "changed": "Modus geändert",
       "changeFailed": "Moduswechsel fehlgeschlagen",
       "resolutionLabel": "Auflösung der Oberfläche",
+      "resolution600Help": "1024 × 600: Nur für kleine Panels mit 1024 × 600, deren Bild verzerrt ist. Ohne Bestätigung innerhalb von 10 Sekunden kehrt die vorherige Auflösung zurück",
       "resolutionHelp": "Auf großen Bildschirmen wird die Oberfläche in der vollen Auflösung des Panels gezeichnet, was den Grafikchip stark auslastet. Sie niedriger zu zeichnen und vom Bildschirm vergrößern zu lassen, macht alles viel flüssiger, auf Kosten von etwas Schärfe.",
       "resolution": {
+        "1024x600": "1024 × 600",
         "auto": "Automatisch",
         "720": "1280 × 720",
         "1080": "1920 × 1080",
@@ -1214,7 +1216,10 @@
       },
       "confirmEngine": "Die Oberfläche auf dem Bildschirm des Geräts schließt sich und startet mit der gewählten neu. Die Wiedergabe läuft weiter. Möchtest du fortfahren?",
       "engineChanged": "Oberfläche geändert",
-      "engineFailed": "Wechsel der Oberfläche fehlgeschlagen"
+      "engineFailed": "Wechsel der Oberfläche fehlgeschlagen",
+      "resolutionKeepQuestion": "Diese Auflösung behalten? Ohne Antwort kehrt die vorherige zurück.",
+      "resolutionKeep": "Behalten",
+      "resolutionGoBack": "Zurück"
     },
     "timezone": {
       "hint": "Eine saubere Installation kann nicht danach fragen und startet daher mit UTC — wähle hier die tatsächliche Zeitzone des Geräts.",

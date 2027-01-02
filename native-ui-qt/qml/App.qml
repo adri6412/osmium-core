@@ -685,6 +685,8 @@ Item {
                  || tutorial.active || remoteTour.active || remotePair.active || app.tutorialPending
         onTourWanted: (m) => app.startRemoteTour(m)
     }
+    // "keep this resolution?", right after a switch to a forced one
+    KeepResolution {}
     // the Christmas fireplace scene, announced once a season
     SeasonNotice {
         blocked: wizard.active || screensaver.covering || app.busyOverlay || app.tutorialPending

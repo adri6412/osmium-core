@@ -5301,7 +5301,9 @@ def _restart_squeezelite_if_enabled(timeout=30):
 # ──────────────────────────────────────────────────────────────────
 UI_RESOLUTION_FILE = '/etc/hifi-player/ui-resolution'
 UI_RESOLUTION_SCRIPT = '/usr/local/sbin/hifi-ui-resolution.sh'
-UI_RESOLUTIONS = ('auto', '720', '1080', 'native')
+# '1024x600' is not a cap: it forces that size on a small panel whose EDID does
+# not list it (#137). The kiosk hands eglfs the timings itself (kmsmode.cpp).
+UI_RESOLUTIONS = ('auto', '720', '1080', 'native', '1024x600')
 
 def get_ui_resolution():
     """Return { mode }. One of UI_RESOLUTIONS; 'auto' when the file is absent
@@ -5316,7 +5318,142 @@ def get_ui_resolution():
         pass
     return {'mode': mode}
 
+# "Keep this resolution?" (#137). A forced size may leave a monitor black, so it
+# only sticks once somebody confirms it: until then the previous choice sits in
+# UI_RESOLUTION_PENDING_FILE and comes back by itself. The file is in /etc and
+# not in /run on purpose: with a black screen people pull the plug, and the next
+# start must go back too. The kiosk reports when its question is on screen
+# ({shown: true}) and the countdown starts there; if it never does, the longer
+# UI_RESOLUTION_START_SECONDS applies.
+UI_RESOLUTION_PENDING_FILE = '/etc/hifi-player/ui-resolution-pending'
+UI_RESOLUTION_TO_CONFIRM = ('1024x600',)
+UI_RESOLUTION_KEEP_SECONDS = 10
+UI_RESOLUTION_KEEP_GRACE = 3        # the kiosk's own countdown gets there first
+UI_RESOLUTION_START_SECONDS = 60
+UI_RESOLUTION_RETRY_SECONDS = 30
+_ui_res_lock = threading.RLock()
+_ui_res_timer = None
+_ui_res_shown = False
+
+def _ui_resolution_previous():
+    """The choice to go back to, or None when nothing is waiting."""
+    try:
+        with open(UI_RESOLUTION_PENDING_FILE) as f:
+            val = f.read().strip()
+    except FileNotFoundError:
+        return None
+    except Exception:
+        log.exception("ui-resolution-pending not readable")
+        return None
+    return val if val in UI_RESOLUTIONS and val not in UI_RESOLUTION_TO_CONFIRM else 'auto'
+
+def _ui_resolution_arm(seconds):
+    """(Re)start the countdown to the way back; None stops it."""
+    global _ui_res_timer
+    with _ui_res_lock:
+        if _ui_res_timer is not None:
+            _ui_res_timer.cancel()
+            _ui_res_timer = None
+        if seconds is not None:
+            _ui_res_timer = threading.Timer(seconds, _ui_resolution_expired)
+            _ui_res_timer.daemon = True
+            _ui_res_timer.start()
+
+def _ui_resolution_expired():
+    with _ui_res_lock:
+        # a confirmation, or a newer countdown, won the race for the lock
+        if threading.current_thread() is not _ui_res_timer:
+            return
+        log.info("ui_resolution: not confirmed, going back")
+        revert_ui_resolution()
+
+def _ui_resolution_settled():
+    """Nothing is waiting any more: the current choice stays."""
+    _ui_resolution_arm(None)
+    try:
+        os.unlink(UI_RESOLUTION_PENDING_FILE)
+    except FileNotFoundError:
+        pass
+
+def _ui_resolution_wait(previous):
+    global _ui_res_shown
+    _ui_res_shown = False
+    with open(UI_RESOLUTION_PENDING_FILE, 'w') as f:
+        f.write(previous + '\n')
+        f.flush()
+        os.fsync(f.fileno())
+
+def ui_resolution_state():
+    """{ mode, pending, seconds }: what GET /ui_resolution answers."""
+    with _ui_res_lock:
+        return dict(get_ui_resolution(), pending=_ui_resolution_previous() is not None,
+                    seconds=UI_RESOLUTION_KEEP_SECONDS)
+
+def ui_resolution_shown():
+    """The question is on screen. Only the first report counts, so a kiosk that
+    keeps restarting cannot push the way back further and further."""
+    global _ui_res_shown
+    with _ui_res_lock:
+        if _ui_resolution_previous() is not None and not _ui_res_shown:
+            _ui_res_shown = True
+            _ui_resolution_arm(UI_RESOLUTION_KEEP_SECONDS + UI_RESOLUTION_KEEP_GRACE)
+        return dict(ui_resolution_state(), success=True)
+
+def confirm_ui_resolution():
+    with _ui_res_lock:
+        kept = _ui_resolution_previous() is not None
+        if kept:
+            _ui_resolution_settled()
+        return dict(ui_resolution_state(), success=kept)
+
+def revert_ui_resolution():
+    """Back to the choice before the unconfirmed one. When that is refused (an
+    update is being applied) it is tried again later."""
+    with _ui_res_lock:
+        previous = _ui_resolution_previous()
+        if previous is None:
+            return dict(ui_resolution_state(), success=False)
+        if get_ui_resolution()['mode'] not in UI_RESOLUTION_TO_CONFIRM:
+            # changed behind our back (factory reset, restored backup)
+            _ui_resolution_settled()
+            return dict(ui_resolution_state(), success=True)
+        res = set_ui_resolution(previous)
+        if not res['success']:
+            _ui_resolution_arm(UI_RESOLUTION_RETRY_SECONDS)
+        return res
+
 def set_ui_resolution(mode):
+    """Apply a resolution; one in UI_RESOLUTION_TO_CONFIRM has to be confirmed
+    from the screen or the web admin, or the previous one comes back."""
+    with _ui_res_lock:
+        current = get_ui_resolution()['mode']
+        ask = (mode in UI_RESOLUTION_TO_CONFIRM and mode != current
+               and _qt_ui_active())     # headless: no screen to lose
+        if ask:
+            try:
+                _ui_resolution_wait(current)
+            except Exception:
+                # without the way back written down, the change is not safe
+                log.exception("ui-resolution-pending not writable")
+                _ui_resolution_settled()
+                return {'success': False, 'mode': current, 'pending': False,
+                        'code': 'uiResolution.changeFailed',
+                        'message': _t('uiResolution.changeFailed', _lang())}
+        res = _apply_ui_resolution(mode)
+        if ask and res['success']:
+            _ui_resolution_arm(UI_RESOLUTION_START_SECONDS)
+        elif ask or (res['success'] and mode != current):
+            _ui_resolution_settled()
+        return dict(res, pending=_ui_resolution_previous() is not None)
+
+def _qt_ui_active():
+    try:
+        return subprocess.run(['systemctl', 'is-active', '--quiet', QT_UI_UNIT],
+                              timeout=10).returncode == 0
+    except Exception:
+        return True                     # unknown: better one question too many
+
+def _apply_ui_resolution(mode):
     """Persist the render resolution and restart the graphical session so it
     takes effect. Refused while an OTA is applying — this tears the kiosk down
     and back up, which must not race an update reboot."""
@@ -5533,32 +5670,6 @@ def _rotation_boot_tokens(deg):
     video = [f'video={c}:panel_orientation={orient}' for c in _drm_connectors()]
     return video + [f'hifi.rotate={deg}'] if video else []
 
-# #137 — UNTESTED, needs Gianfranco's 1024x600 panel.
-# A panel whose EDID never announces its real geometry (a 1024x600 touchscreen
-# that reports only a generic 1024x768, say) is pinned here as "WxH" or "WxH@R".
-# hifi-ui-resolution.sh injects the mode at runtime on X11; this puts the same
-# mode on the kernel command line so it survives A/B updates and covers Wayland
-# too (the issue asks for exactly this). `M` makes the kernel compute CVT
-# timings, matching the runtime modeline. No file -> no token, nothing changes.
-# CAVEAT (untested): if such a panel also needs rotation, the mode and
-# panel_orientation= belong in ONE video= option for that connector; that merge
-# is not done here -- revisit once the panel is in hand.
-PANEL_FORCE_MODE_FILE = '/etc/hifi-player/panel-force-mode'
-
-def _panel_force_mode_boot_tokens():
-    """`video=<conn>:<W>x<H>M@<R>` for every connector, or [] when unset/bad."""
-    try:
-        with open(PANEL_FORCE_MODE_FILE) as f:
-            spec = f.read().strip()
-    except Exception:
-        return []
-    m = re.match(r'^(\d+)x(\d+)(?:@(\d+))?$', spec)
-    if not m:
-        return []
-    w, h, r = m.group(1), m.group(2), m.group(3) or '60'
-    conns = _drm_connectors()
-    return [f'video={c}:{w}x{h}M@{r}' for c in conns] if conns else []
-
 def _boot_rotation_env_value():
     """What the A/B boot reads now, or None when there is no file."""
     if not os.path.exists(BOOT_CMDLINE_ENV):
@@ -5614,16 +5725,14 @@ def _apply_rotation_to_boot(deg):
     rot = _rotation_boot_tokens(deg)
     if deg and not rot:
         return False                       # no display connector at all
-    return _write_hifi_cmdline(rot + _system_tweaks_boot_tokens()
-                               + _panel_force_mode_boot_tokens())
+    return _write_hifi_cmdline(rot + _system_tweaks_boot_tokens())
 
 def _apply_system_tweaks_to_boot():
     """Put (or clear) System tweaks' mitigations token on the kernel command
     line, preserving the rotation tokens already there. True when the next boot
     will carry the current System-tweaks choice."""
     rot = _rotation_boot_tokens(get_ui_rotation()['rotation'])
-    return _write_hifi_cmdline(rot + _system_tweaks_boot_tokens()
-                               + _panel_force_mode_boot_tokens())
+    return _write_hifi_cmdline(rot + _system_tweaks_boot_tokens())
 
 def set_ui_rotation(deg):
     """Save the rotation: the kiosk turns as soon as the file changes, the
@@ -12450,11 +12559,17 @@ def api_set_ui_rotation():
 
 @app.route('/ui_resolution', methods=['GET'])
 def api_ui_resolution():
-    return jsonify(get_ui_resolution())
+    return jsonify(ui_resolution_state())
 
 @app.route('/ui_resolution', methods=['POST'])
 def api_set_ui_resolution():
     data = request.get_json(silent=True) or {}
+    # the answer to "keep this resolution?", on the same route: {shown: true}
+    # when the question is on screen, then {confirm: true | false}
+    if data.get('shown'):
+        return jsonify(ui_resolution_shown())
+    if 'confirm' in data:
+        return jsonify(confirm_ui_resolution() if data['confirm'] is True else revert_ui_resolution())
     return jsonify(set_ui_resolution((data.get('mode') or '').strip()))
 
 @app.route('/ui_screens', methods=['GET'])
@@ -13786,6 +13901,8 @@ def _recommend_collector():
 if __name__ == '__main__':
     _startup_network_recovery()
     threading.Thread(target=_resume_playback_after_boot, daemon=True).start()
+    # a forced resolution nobody confirmed before the restart or power cut
+    threading.Thread(target=revert_ui_resolution, daemon=True, name='ui-resolution-boot').start()
     threading.Thread(target=_reconcile_rotation_boot, daemon=True, name='rotation-boot').start()
     threading.Thread(target=_vu_store_background, daemon=True, name='vu-store').start()
     threading.Thread(target=_anim_store_background, daemon=True, name='anim-store').start()

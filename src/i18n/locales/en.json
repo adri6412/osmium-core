@@ -1190,12 +1190,14 @@
     "uiResolution": {
       "help": "On large screens the interface is drawn at full panel resolution, which keeps the graphics chip busy. Rendering it lower and letting the screen enlarge it makes everything much smoother, at the cost of some sharpness.",
       "option": {
+        "1024x600": "1024 × 600",
         "auto": "Automatic",
         "720": "1280 × 720",
         "1080": "1920 × 1080",
         "native": "Native"
       },
       "optionHelp": {
+        "1024x600": "Only for small 1024 × 600 panels that look stretched. If you don't confirm within 10 seconds, the previous resolution comes back",
         "auto": "Recommended — lowers the resolution only on screens that need it",
         "720": "Best performance",
         "1080": "Middle ground, useful on 4K screens",
@@ -1204,7 +1206,10 @@
       "restartWarning": "The interface will close and reopen after a few seconds. Playback is not interrupted.",
       "confirm": "Apply",
       "cancel": "Cancel",
-      "failed": "Could not change the resolution."
+      "failed": "Could not change the resolution.",
+      "keepQuestion": "Keep this resolution? Without an answer, the previous one comes back.",
+      "keep": "Keep",
+      "goBack": "Go back"
     },
     "uiRefresh": {
       "help": "Both the screen scaling and the interface's own redraws are tied to the panel's refresh rate, so lowering it reduces graphics-chip load — measured at roughly 40% less on this hardware. The needle/level movements stay smooth; fast animations may look very slightly less fluid.",

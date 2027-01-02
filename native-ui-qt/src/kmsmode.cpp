@@ -119,8 +119,17 @@ static QPair<int, int> commonSize(const QList<KmsOutput> &outs, int capH) {
     return under.second ? under : over;
 }
 
+// 1024x600 a 60 Hz, tempi CVT (`cvt 1024 600 60`), come modeline: e' il formato
+// che qkmsdevice.cpp accetta per un modo che il monitor non elenca.
+static const char *MODELINE_1024X600 = "49.00 1024 1072 1168 1312 600 603 613 624 -hsync +vsync";
+
 QJsonObject kmsPlan(const QList<KmsOutput> &outputs, const QString &resolutionPref,
                     const QString &screensPref, const QString &card) {
+    // "1024x600" (#137): certi pannellini dichiarano 1024x768 e non la loro misura
+    // vera. Scelta a mano, mai automatica: dall'EDID non si distinguono da un
+    // 1024x768 vero. Vale per un'uscita sola; duplicando su piu' monitor, che
+    // vogliono un modo comune, conta come "auto".
+    const bool force600 = resolutionPref == "1024x600";
     const int capH = resolutionPref == "native" ? 0 : resolutionPref == "1080" ? 1080 : 720;
     QList<KmsOutput> outs;
     for (const KmsOutput &o : outputs) if (!o.modes.isEmpty()) outs.append(o);
@@ -129,11 +138,15 @@ QJsonObject kmsPlan(const QList<KmsOutput> &outputs, const QString &resolutionPr
     QJsonObject root;
     root["device"] = card;
     QJsonArray list;
+    auto forced = [](const KmsOutput &o) {
+        const KmsMode *m = modeOfSize(o, 1024, 600);
+        return m ? modeString(*m) : QString(MODELINE_1024X600);
+    };
     auto one = [&](const KmsOutput &o, bool primary) {
         QJsonObject e;
         e["name"] = o.name;
         const KmsMode *m = cappedMode(o, capH);
-        e["mode"] = m ? modeString(*m) : QString("preferred");
+        e["mode"] = force600 ? forced(o) : m ? modeString(*m) : QString("preferred");
         if (primary) e["primary"] = true;
         return e;
     };
@@ -141,10 +154,10 @@ QJsonObject kmsPlan(const QList<KmsOutput> &outputs, const QString &resolutionPr
     // Un monitor solo: com'era, e niente configurazione se resta il nativo.
     if (outs.size() == 1) {
         const KmsMode *m = cappedMode(outs.first(), capH);
-        if (!m) return {};
+        if (!m && !force600) return {};
         QJsonObject e;
         e["name"] = outs.first().name;
-        e["mode"] = modeString(*m);
+        e["mode"] = force600 ? forced(outs.first()) : modeString(*m);
         list.append(e);
         root["outputs"] = list;
         return root;

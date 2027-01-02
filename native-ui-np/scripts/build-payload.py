@@ -72,6 +72,9 @@ def np_qml(name, text):
         text = qml_patch(name, text,
                          "npSpring.set(Sys.startExpanded ? 0 : 1)\n        expanded = Sys.startExpanded",
                          "npSpring.set(0)\n        expanded = true")
+        # "Keep this resolution?" belongs to the device's own screen: a browser
+        # reporting it as shown would start the countdown in its place.
+        text = qml_patch(name, text, "    KeepResolution {}\n", "")
         # Any request to collapse (close button, a settings jump) is a no-op.
         text = qml_patch(name, text,
                          "function setExpanded(on) {\n        if (expanded === on) return",

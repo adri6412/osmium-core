@@ -1190,12 +1190,14 @@
     "uiResolution": {
       "help": "Na velkých obrazovkách se rozhraní vykresluje v plném rozlišení panelu, což zatěžuje grafický čip. Při nižším rozlišení a následném zvětšení obrazovkou je obraz plynulejší, ale méně ostrý.",
       "option": {
+        "1024x600": "1024 × 600",
         "720": "1280 × 720",
         "1080": "1920 × 1080",
         "auto": "Automaticky",
         "native": "Nativní"
       },
       "optionHelp": {
+        "1024x600": "Jen pro malé panely 1024 × 600 se zkresleným obrazem. Pokud volbu do 10 sekund nepotvrdíte, vrátí se předchozí rozlišení",
         "720": "Nejvyšší výkon",
         "1080": "Kompromisní volba, vhodná pro obrazovky 4K.",
         "auto": "Doporučeno – rozlišení sníží pouze u obrazovek, které to potřebují.",
@@ -1204,7 +1206,10 @@
       "restartWarning": "Rozhraní se za několik sekund zavře a znovu otevře. Přehrávání nebude přerušeno.",
       "confirm": "Použít",
       "cancel": "Zrušit",
-      "failed": "Rozlišení se nepodařilo změnit."
+      "failed": "Rozlišení se nepodařilo změnit.",
+      "keepQuestion": "Ponechat toto rozlišení? Bez odpovědi se vrátí předchozí.",
+      "keep": "Ponechat",
+      "goBack": "Vrátit zpět"
     },
     "uiRefresh": {
       "help": "Měřítko obrazu i překreslování rozhraní se řídí obnovovací frekvencí panelu. Jejím snížením se omezí zátěž grafického čipu; na tomto hardwaru bylo naměřeno přibližně o 40 % nižší zatížení.",

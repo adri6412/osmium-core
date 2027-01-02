@@ -805,7 +805,7 @@ class H(BaseHTTPRequestHandler):
                                                                   {"id": "panoramic", "name": {"en": "Panoramic", "it": "Panoramico"}}]},
                 "/update/status": STATE["ota"], "/boot_mode": {"mode": "live"}, "/provision_status": {"pending": False, "completed": True, "networks": [{"ssid": "CasaWiFi", "security": "WPA2", "signal": 78, "band": "2.4"}, {"ssid": "CasaWiFi", "security": "WPA2", "signal": 64, "band": "5"}, {"ssid": "Ospiti", "security": "", "signal": 40, "band": "2.4"}]},
                 "/player_name": {"name": "Osmium"}, "/ui_language": {"lang": STATE["lang"]},
-                "/display_mode": {"mode": STATE["display_mode"]}, "/ui_resolution": {"mode": STATE["ui_resolution"]},
+                "/display_mode": {"mode": STATE["display_mode"]}, "/ui_resolution": {"mode": STATE["ui_resolution"], "pending": bool(STATE.get("ui_res_prev")), "seconds": 10},
                 "/ui_screens": {"mode": "only" if STATE["ui_screens"].startswith("only:") else "mirror",
                                 "output": STATE["ui_screens"][5:] if STATE["ui_screens"].startswith("only:") else None,
                                 "screens": [{"name": "HDMI1", "connector": "HDMI-A-1", "label": "LG TV"},
@@ -1048,7 +1048,15 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/nowplaying_autoexpand": STATE["autoexpand"] = int(data.get("seconds", 0))
             if u.path == "/ui_language": STATE["lang"] = data.get("lang", "en")
             if u.path == "/display_mode": STATE["display_mode"] = data.get("mode", "gui")
-            if u.path == "/ui_resolution": STATE["ui_resolution"] = data.get("mode", "auto")
+            if u.path == "/ui_resolution":
+                if "confirm" in data:
+                    prev = STATE.pop("ui_res_prev", None)
+                    if prev and not data["confirm"]: STATE["ui_resolution"] = prev
+                elif not data.get("shown"):
+                    mode = data.get("mode", "auto")
+                    if mode != STATE["ui_resolution"]:
+                        STATE["ui_res_prev"] = STATE["ui_resolution"] if mode == "1024x600" else None
+                    STATE["ui_resolution"] = mode
             if u.path == "/ui_screens": STATE["ui_screens"] = "mirror" if data.get("mode") != "only" else "only:" + str(data.get("output"))
             # the real one also writes /etc/hifi-player/ui-rotation, which the
             # kiosk watches; in the rig write $HIFI_CONFIG_DIR/ui-rotation by hand

@@ -1,8 +1,9 @@
 // kmsmode — sceglie il modo video per eglfs a partire da
-// /etc/hifi-player/ui-resolution (auto|720|1080|native), con la stessa
+// /etc/hifi-player/ui-resolution (auto|720|1080|native|1024x600), con la stessa
 // politica di hifi-ui-resolution.sh e drmfb.c: mai una trasformata di scala,
 // sempre un modo REALE del pannello, il piu' grande con lo stesso aspetto e
-// altezza <= tetto. Scrive il JSON per QT_QPA_EGLFS_KMS_CONFIG.
+// altezza <= tetto. Unica eccezione "1024x600", imposto anche se il monitor
+// non lo elenca (#137). Scrive il JSON per QT_QPA_EGLFS_KMS_CONFIG.
 //
 // Con piu' monitor collegati decide anche cosa mostra ciascuno, da
 // /etc/hifi-player/ui-screens:

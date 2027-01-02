@@ -1151,8 +1151,10 @@
       "changed": "Display mode changed",
       "changeFailed": "Could not change the display mode",
       "resolutionLabel": "Interface resolution",
+      "resolution600Help": "1024 × 600: Only for small 1024 × 600 panels that look stretched. If you don't confirm within 10 seconds, the previous resolution comes back",
       "resolutionHelp": "On large screens the interface is drawn at full panel resolution, which keeps the graphics chip busy. Rendering it lower and letting the screen enlarge it makes everything much smoother, at the cost of some sharpness.",
       "resolution": {
+        "1024x600": "1024 × 600",
         "auto": "Automatic",
         "720": "1280 × 720",
         "1080": "1920 × 1080",
@@ -1216,7 +1218,10 @@
       },
       "confirmEngine": "The interface on the device's screen will close and come back with the one you picked. Playback continues. Go ahead?",
       "engineChanged": "Interface changed",
-      "engineFailed": "Interface change failed"
+      "engineFailed": "Interface change failed",
+      "resolutionKeepQuestion": "Keep this resolution? Without an answer, the previous one comes back.",
+      "resolutionKeep": "Keep",
+      "resolutionGoBack": "Go back"
     },
     "timezone": {
       "hint": "A fresh install has no way to ask for this, so it defaults to UTC — pick the device's real one here.",

@@ -1151,8 +1151,10 @@
       "changed": "Mode d'affichage changé",
       "changeFailed": "Impossible de modifier le mode d'affichage",
       "resolutionLabel": "Résolution de l'interface",
+      "resolution600Help": "1024 × 600: Uniquement pour les petites dalles 1024 × 600 dont l'image est déformée. Sans confirmation dans les 10 secondes, la résolution précédente revient",
       "resolutionHelp": "Sur les grands écrans, l'interface est dessinée à la résolution native de la dalle, ce qui sollicite le processeur graphique. La dessiner plus bas et laisser l'écran l'agrandir rend tout beaucoup plus fluide, au prix d'un peu de netteté.",
       "resolution": {
+        "1024x600": "1024 × 600",
         "auto": "Automatique",
         "720": "1280 × 720",
         "1080": "1920 × 1080",
@@ -1216,7 +1218,10 @@
       },
       "confirmEngine": "L'interface sur l'écran de l'appareil va se fermer et revenir avec celle que vous avez choisie. La lecture continue. Continuer ?",
       "engineChanged": "Interface changée",
-      "engineFailed": "Le changement d'interface a échoué"
+      "engineFailed": "Le changement d'interface a échoué",
+      "resolutionKeepQuestion": "Garder cette résolution ? Sans réponse, la précédente revient.",
+      "resolutionKeep": "Garder",
+      "resolutionGoBack": "Revenir"
     },
     "timezone": {
       "hint": "Une installation neuve n'a aucun moyen de demander cela, elle utilise donc UTC par défaut — choisissez ici le vrai fuseau horaire de l'appareil.",

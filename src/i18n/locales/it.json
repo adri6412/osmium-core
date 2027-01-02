@@ -1190,12 +1190,14 @@
     "uiResolution": {
       "help": "Sugli schermi grandi l'interfaccia viene disegnata alla risoluzione piena del pannello, e questo tiene il chip grafico molto impegnato. Disegnarla più in basso e lasciare che sia lo schermo a ingrandirla rende tutto molto più fluido, a costo di un po' di nitidezza.",
       "option": {
+        "1024x600": "1024 × 600",
         "auto": "Automatica",
         "720": "1280 × 720",
         "1080": "1920 × 1080",
         "native": "Nativa"
       },
       "optionHelp": {
+        "1024x600": "Solo per i piccoli pannelli 1024 × 600 con immagine deformata. Se non confermi entro 10 secondi, torna la risoluzione di prima",
         "auto": "Consigliata — abbassa la risoluzione solo sugli schermi che ne hanno bisogno",
         "720": "Massima fluidità",
         "1080": "Via di mezzo, utile sugli schermi 4K",
@@ -1204,7 +1206,10 @@
       "restartWarning": "L'interfaccia si chiude e si riapre dopo qualche secondo. La riproduzione non viene interrotta.",
       "confirm": "Applica",
       "cancel": "Annulla",
-      "failed": "Impossibile cambiare la risoluzione."
+      "failed": "Impossibile cambiare la risoluzione.",
+      "keepQuestion": "Mantenere questa risoluzione? Senza risposta torna quella di prima.",
+      "keep": "Mantieni",
+      "goBack": "Torna indietro"
     },
     "uiRefresh": {
       "help": "Sia lo scaling dello schermo sia il ridisegno dell'interfaccia sono legati alla frequenza di aggiornamento del pannello: abbassarla riduce il carico sul chip grafico, circa il 40% in meno su questo hardware. Il movimento di lancette e livelli resta fluido; le animazioni più rapide possono apparire leggermente meno scattanti.",

@@ -34,6 +34,17 @@ int main() {
     expect("one monitor, auto caps a TV to 720p", js(kmsPlan({ tv("HDMI1") }, "auto", "mirror")),
            "{" + D + ",\"outputs\":[{\"mode\":\"1280x720@60\",\"name\":\"HDMI1\"}]}");
     expect("one monitor already at its own size", js(kmsPlan({ panel7("DSI1") }, "auto", "mirror")), "{}");
+    // #137: a 1024x600 panel whose EDID only offers a generic 1024x768
+    const KmsOutput liar{ "DP2", { M(1024, 768, 60, true), M(1280, 720, 60), M(800, 600, 60) } };
+    const QString line = "\"mode\":\"49.00 1024 1072 1168 1312 600 603 613 624 -hsync +vsync\"";
+    expect("forced 1024x600, not in the EDID", js(kmsPlan({ liar }, "1024x600", "mirror")),
+           "{" + D + ",\"outputs\":[{" + line + ",\"name\":\"DP2\"}]}");
+    expect("forced 1024x600, listed by the panel", js(kmsPlan({ panel7("DSI1") }, "1024x600", "mirror")),
+           "{" + D + ",\"outputs\":[{\"mode\":\"1024x600@60\",\"name\":\"DSI1\"}]}");
+    expect("forced 1024x600 on the chosen monitor only", js(kmsPlan({ liar, tv("HDMI1") }, "1024x600", "only:DP2")),
+           "{" + D + ",\"outputs\":[{" + line + ",\"name\":\"DP2\",\"primary\":true},{\"mode\":\"off\",\"name\":\"HDMI1\"}]}");
+    expect("forced 1024x600 counts as auto when mirroring", js(kmsPlan({ liar, tv("HDMI1") }, "1024x600", "mirror")),
+           js(kmsPlan({ liar, tv("HDMI1") }, "auto", "mirror")));
     expect("no monitor", js(kmsPlan({}, "auto", "mirror")), "{}");
 
     // duplicate: the first is the source, the others clone it at one common size

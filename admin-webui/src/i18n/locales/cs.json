@@ -1151,8 +1151,10 @@
       "changed": "Režim zobrazení byl změněn",
       "changeFailed": "Režim zobrazení se nepodařilo změnit",
       "resolutionLabel": "Rozlišení rozhraní",
+      "resolution600Help": "1024 × 600: Jen pro malé panely 1024 × 600 se zkresleným obrazem. Pokud volbu do 10 sekund nepotvrdíte, vrátí se předchozí rozlišení",
       "resolutionHelp": "Na velkých obrazovkách se rozhraní vykresluje v plném rozlišení panelu, což zatěžuje grafický čip. Při nižším rozlišení vykreslování a následném zvětšení obrazovkou je zobrazení mnohem plynulejší, za cenu mírně nižší ostrosti.",
       "resolution": {
+        "1024x600": "1024 × 600",
         "720": "1280 × 720",
         "1080": "1920 × 1080",
         "auto": "Automaticky",
@@ -1216,7 +1218,10 @@
       },
       "confirmEngine": "Rozhraní na obrazovce zařízení se zavře a znovu spustí ve vybrané podobě. Přehrávání bude pokračovat. Pokračovat?",
       "engineChanged": "Rozhraní bylo změněno",
-      "engineFailed": "Změna rozhraní se nezdařila"
+      "engineFailed": "Změna rozhraní se nezdařila",
+      "resolutionKeepQuestion": "Ponechat toto rozlišení? Bez odpovědi se vrátí předchozí.",
+      "resolutionKeep": "Ponechat",
+      "resolutionGoBack": "Vrátit zpět"
     },
     "timezone": {
       "hint": "Po čisté instalaci není možné zjistit vaše časové pásmo, proto je výchozí UTC. Zde vyberte skutečné časové pásmo zařízení.",
