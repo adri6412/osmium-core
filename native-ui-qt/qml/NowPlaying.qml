@@ -284,10 +284,10 @@ Item {
                 fg: !Player.vuEnabled && root.spectrumChosen ? Theme.gold : Theme.white
                 onClicked: chooser.open("spectrum")
             }
-            RoundButton {                         // i testi (karaoke) <-> VU / animazione; nascosto se nessuno dei due è disponibile
+            RoundButton {                         // i testi (karaoke): come gli altri tasti tiene sempre la sua icona (microfono) e si accende in oro quando i testi sono attivi; nascosto se non c'è VU/animazione con cui alternarli
                 width: 36; height: 36
                 visible: (Player.vuEnabled && Player.isOwn) || (!Player.vuEnabled && root.animChosen)
-                icon: root.viewVu ? "mic-2" : (Player.vuEnabled ? "vu-meter" : "disc-3"); iconSize: 18
+                icon: "mic-2"; iconSize: 18
                 bg: !root.viewVu ? Theme.goldA(0.3) : Theme.wa(0.10)
                 bgPress: !root.viewVu ? Theme.goldA(0.3) : Theme.wa(0.20)
                 fg: !root.viewVu ? Theme.gold : Theme.white
